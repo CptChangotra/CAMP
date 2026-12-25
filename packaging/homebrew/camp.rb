@@ -1,6 +1,6 @@
 cask "camp" do
   version "0.1.0"
-  sha256 "c03bd028b6e04f43ccefc58e7c30eed6df8b3d690e838880e11768c3626e7102"
+  sha256 "cc0efe7c444d514a2c88a6b033a8f7d01747eb36d0fe299aefaf7b1594d3f05b"
 
   url "https://github.com/CptChangotra/CAMP/releases/download/v#{version}/camp-#{version}-macos.zip"
   name "CAMP"

@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to **CAMP** are documented in this file.
+
+## [0.1.0] - 25-12-2026
+
+The first release. All your coding agents, one menu bar.
+
+### See your limits
+- **Five agents side by side**: Session, weekly and monthly usage for Claude, Codex, Copilot, OpenCode Go and Antigravity, and when each one resets.
+- **Always in sight**: The menu bar shows the closest limit, one provider's, your weekly average, or just the robot.
+- **Your way**: Drag providers into order, pick light or dark, and see resets as time left or time of day.
+
+### Know when an agent needs you
+- **It taps your shoulder**: A robot, a notification and a sound when an agent waits for you.
+- **Before you run dry**: A warning at 80% and 95%, or at your own numbers.
+- **Good news too**: An alert when a limit resets or you get a free reset, with confetti if you like.
+- **Nine sounds**, made for CAMP and free to reuse. Pick one for each kind of alert, or none.
+
+### Live sessions
+- **Who is working**: Every active session in one list, with the ones waiting for you first.
+- **Jump there**: Click a session to go to its window. Ghostty, iTerm2, Terminal and tmux land on the exact tab.
+
+### `camp` in your terminal
+- **The same numbers as tables** that fit the size of your terminal, next to a robot that tells you how things are going.
+- `--json` for scripts, `camp doctor` when something is off, and completions for zsh, bash, fish and PowerShell.
+
+### Private by design
+- Only sources each vendor documents. CAMP never reads your sign-in tokens or browser cookies, and has no accounts, analytics or servers.
+- Connecting a tool shows the exact change first, backs the file up, and can be undone with `--remove`.
+
+### Good to know
+- macOS 12 or newer, on Apple silicon and Intel. Linux on x86_64 and aarch64. Windows on x86_64.
+- The Windows version has only been tested under Wine so far. Please [report](https://github.com/CptChangotra/CAMP/issues) what you see on a real PC.
+- The builds are not signed by Apple or Microsoft. Homebrew clears the macOS quarantine flag for you, and Windows SmartScreen may show a warning.
+
+[0.1.0]: https://github.com/CptChangotra/CAMP/releases/tag/v0.1.0

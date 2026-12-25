@@ -49,7 +49,15 @@ jobs:
           path: dist
           merge-multiple: true
       - run: scripts/winget.sh
-      # The cask and winget manifests in the draft carry the checksums of these exact files.
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --generate-notes dist/*
+      # The cask and winget manifests carry the checksums of these exact files. If the
+      # release was already made by hand with a Mac build, keep that build and its cask.
+      - run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            rm -f dist/*-macos.zip dist/*-macos.zip.sha256 dist/camp.rb
+            gh release upload "$GITHUB_REF_NAME" --clobber dist/*
+          else
+            gh release create "$GITHUB_REF_NAME" --draft --generate-notes dist/*
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

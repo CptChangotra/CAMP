@@ -211,7 +211,7 @@ cargo test --workspace               # Run the tests
 ./scripts/release.sh 0.2.0           # Build a macOS release
 ```
 
-[SPEC.md](SPEC.md) describes how CAMP is meant to work, and [docs/releasing.md](docs/releasing.md) covers making a release.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). [SPEC.md](SPEC.md) describes how CAMP is meant to work, and [docs/releasing.md](docs/releasing.md) covers making a release. Changes are in the [changelog](CHANGELOG.md). Report security problems [privately](SECURITY.md).
 
 ## License
 

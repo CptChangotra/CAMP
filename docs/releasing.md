@@ -6,7 +6,7 @@
 4. Download `camp.rb` from the release. It has the checksum of that release's zip. Copy it to `Casks/camp.rb` in the `homebrew-tap` repository and push.
 5. Send the release to winget, see below.
 
-To publish the zip from your own Mac instead, upload `dist/camp-<version>-macos.zip` and use `packaging/homebrew/camp.rb`. The checksum belongs to that exact zip, so don't mix the two routes.
+To publish from your own Mac without waiting, commit the cask that step 1 updated, push, and run `gh release create v0.2.0 dist/camp-0.2.0-macos.zip dist/camp-0.2.0-macos.zip.sha256`. The workflow then adds the Linux, Windows and winget files to that release and leaves your zip alone. In this case, copy `packaging/homebrew/camp.rb` to the tap instead. The checksum belongs to that exact zip, so don't mix the two.
 
 ## winget
 
