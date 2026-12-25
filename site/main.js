@@ -324,6 +324,16 @@ for (const button of moods) {
   });
 }
 
+// The same table with time left or clock times, as `camp resets in` and `camp resets at` print it.
+const styles = $$("[data-resets]");
+for (const button of styles) {
+  button.addEventListener("click", () => {
+    for (const cell of $$(".out [data-in]")) cell.textContent = cell.dataset[button.dataset.resets];
+    status.textContent = button.dataset.resets === "in" ? "Resets in 2h 10m" : "Resets at 14:30";
+    for (const other of styles) other.setAttribute("aria-pressed", other === button);
+  });
+}
+
 // One sound at a time. Nothing is loaded until something is pressed.
 let playing;
 function play(button) {

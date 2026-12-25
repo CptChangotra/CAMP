@@ -51,7 +51,7 @@
       <div class="intro">
         <p class="eyebrow">free · open source · native</p>
         <h1><span class="line"><span class="word"><span style="--i:0">Five</span></span> <span class="word"><span style="--i:1">agents.</span></span></span> <span class="line"><span class="word"><span style="--i:2">Five</span></span> <span class="word"><span style="--i:3">limits.</span></span></span> <span class="line"><span class="word"><span style="--i:4">One</span></span> <span class="word"><span style="--i:5">menu</span></span> <span class="word"><span style="--i:6">bar.</span></span></span></h1>
-        <p class="sub">Claude, Codex, Copilot, OpenCode and Antigravity, side by side.<br><strong>CAMP</strong> shows how much is left, and taps your shoulder the moment an agent needs you.</p>
+        <p class="sub">Claude, Codex, Copilot, OpenCode and Antigravity, side by side.<br><strong>CAMP</strong> shows how much is left, and <strong>notifies</strong> you the moment an agent needs you.</p>
         <div class="cta">
           <div id="hero-install" class="code term-code">
             <p class="bar" aria-hidden="true"><i></i><i></i><i></i><span>zsh</span></p>
@@ -121,23 +121,26 @@ brew install --cask cptchangotra/tap/camp</code></pre><button type="button" clas
 
     <section id="cli" aria-labelledby="cli-title">
       <h2 id="cli-title">Four letters.<br>One robot.</h2>
-      <p class="lead"><code>camp</code> comes with the app. Its robot shows how your agents are doing. Try its moods.</p>
+      <p class="lead"><code>camp</code> comes with the app. Its robot shows how your agents are doing. Try its moods, and see resets as time left or as a clock time. Your choice applies in the app too.</p>
       <div class="moods" role="group" aria-label="Robot mood"><button type="button" data-mood="working" aria-pressed="true">working</button><button type="button" data-mood="needs" aria-pressed="false">needs you</button><button type="button" data-mood="quiet" aria-pressed="false">all quiet</button></div>
+      <div class="moods" role="group" aria-label="How resets are shown"><button type="button" data-resets="in" aria-pressed="false">resets in</button><button type="button" data-resets="at" aria-pressed="true">resets at</button></div>
       <div class="code term-code camp-term">
         <p class="bar" aria-hidden="true"><i></i><i></i><i></i><span>zsh</span></p>
         <div class="live-body">
-          <pre class="out" tabindex="0" role="img" aria-label="Output of the camp command: a table of limits for Claude, Codex and Copilot."><b>$ camp</b>
-+-------------+---------+----------------------+------+-----------+
-| Provider    | Window  | Usage                | Used | Resets at |
-+-------------+---------+----------------------+------+-----------+
-| Claude      | Session | [#.................] |   7% | Sat 01:40 |
-|             | Weekly  | [############......] |  69% | Mon 06:00 |
-+-------------+---------+----------------------+------+-----------+
-| Codex       | Session | [..................] |   1% |     22:56 |
-|             | Weekly  | [########..........] |  47% | Sun 04:33 |
-+-------------+---------+----------------------+------+-----------+
-| Copilot     | Monthly | [##################] | 100% |     1 Jan |
-+-------------+---------+----------------------+------+-----------+</pre>
+          <pre class="out" tabindex="0" role="img" aria-label="Output of the camp command: a table of limits for Claude, Codex and Copilot."><b>$ camp resets <span data-in="in" data-at="at">at</span></b>
+<span class="reply">Limits now read like "Resets <span data-in="in 2h 10m" data-at="at 14:30">at 14:30</span>", here and in the app.
+</span><b>$ camp</b>
++-------------+---------+<span class="usage">----------------------+</span>------+-----------+
+| Provider    | Window  |<span class="usage"> Usage                |</span> Used | <span data-in="Resets in" data-at="Resets at">Resets at</span> |
++-------------+---------+<span class="usage">----------------------+</span>------+-----------+
+| Claude      | Session |<span class="usage"> [#.................] |</span>   7% | <span data-in="   3h 50m" data-at="Sat 01:40">Sat 01:40</span> |
+|             | Weekly  |<span class="usage"> [############......] |</span>  69% | <span data-in="    2d 8h" data-at="Mon 06:00">Mon 06:00</span> |
++-------------+---------+<span class="usage">----------------------+</span>------+-----------+
+| Codex       | Session |<span class="usage"> [..................] |</span>   1% | <span data-in="    1h 6m" data-at="    22:56">    22:56</span> |
+|             | Weekly  |<span class="usage"> [########..........] |</span>  47% | <span data-in="    1d 6h" data-at="Sun 04:33">Sun 04:33</span> |
++-------------+---------+<span class="usage">----------------------+</span>------+-----------+
+| Copilot     | Monthly |<span class="usage"> [##################] |</span> 100% | <span data-in="    6d 3h" data-at="    1 Jan">    1 Jan</span> |
++-------------+---------+<span class="usage">----------------------+</span>------+-----------+</pre>
           <div class="robot" data-mood="working"><pre aria-hidden="true">     o
   .--+--.
  [| o o |]
@@ -151,7 +154,7 @@ brew install --cask cptchangotra/tap/camp</code></pre><button type="button" clas
 camp limits --json     # the same numbers, for scripts
 camp sessions --all    # idle and recent sessions too
 camp watch             # keep checking and print alerts
-camp resets at         # clock times instead of time left
+camp resets in         # time left, or "at" for clock times
 camp doctor            # what was found, and what is wrong</code></pre>
       </details>
     </section>
