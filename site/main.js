@@ -350,9 +350,7 @@ hear.addEventListener("click", async () => {
   const mine = round;
   hear.setAttribute("aria-pressed", "true");
   for (const note of notes) {
-    // On wide screens the first alert is the one inside the picture.
-    const shown = note.offsetParent ? note : tilt;
-    if (!still) shown.animate(shown === tilt ? { translate: ["0", "0 -10px", "0", "0 -5px", "0"] } : { opacity: [0, 1], translate: ["60px", "0"] }, { duration: 600, easing: "ease-out" });
+    if (!still) note.animate({ opacity: [0, 1], translate: ["60px", "0"] }, { duration: 600, easing: "ease-out" });
     await play(note);
     if (mine !== round) return;
   }

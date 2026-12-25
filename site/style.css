@@ -78,8 +78,6 @@ nav a.button:hover { background: #0077ed; }
 .stage3d { position: relative; perspective: 1400px; max-width: 1080px; margin-inline: auto; }
 .tilt { transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(var(--s, 1)); transition: transform .25s ease-out; }
 .tilt img { width: 100%; height: auto; border-radius: var(--radius); }
-/* CAMP's window, in the free space under the notification and clear of the robot's label. */
-.tilt .panel { position: absolute; top: 16.4%; right: 1.2%; width: 28%; height: auto; border-radius: 3.6% / 2.7%; box-shadow: 0 18px 50px rgba(0,0,0,.55); }
 .float { position: absolute; display: flex; align-items: center; gap: 6px; padding: 9px 16px; font-size: 13px; background: rgba(44,44,46,.78); border: 1px solid var(--line); border-radius: 99px; -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); box-shadow: 0 18px 40px rgba(0,0,0,.45); }
 .motion .float { animation: bob 6s ease-in-out infinite alternate; }
 .f1 { top: -18px; left: -28px; z-index: 1; }
@@ -108,7 +106,6 @@ nav a.button:hover { background: #0077ed; }
   #hero .code { font-size: clamp(10.5px, .8vw, 12.5px); }
   #hero .stage3d { width: 100%; max-width: calc((100svh - 260px) * 1.6); margin: 0; justify-self: center; }
   .notes { display: grid; grid-template-columns: 1fr; gap: 8px; position: absolute; right: -28px; bottom: -88px; width: clamp(300px, 22vw, 370px); margin: 0; }
-  .notes .needs { display: none; }
   .notes button { padding: 10px 14px 10px 11px; background: rgba(44,44,46,.78); border-color: var(--line); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); box-shadow: 0 18px 40px rgba(0,0,0,.45); }
 }
 @media (max-width: 960px), (max-aspect-ratio: 6/5) {
