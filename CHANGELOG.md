@@ -2,6 +2,12 @@
 
 All notable changes to **CAMP** are documented in this file.
 
+## [0.1.1] - 25-12-2026 (Build 3)
+
+### New
+- **A sad red robot** on limit warnings, so you can tell them from an agent waiting for you.
+- **A colourful robot in the terminal**: green while agents work, orange when one needs you.
+
 ## [0.1.1] - 25-12-2026 (Build 2)
 
 ### New

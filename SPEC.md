@@ -266,7 +266,7 @@ Transcript files are a fallback for titles and last activity only. Vendors do no
 | NTF-8 | Each type can be turned off, and quiet hours can be set. |
 | NTF-9 | A window that is used up MUST be announced, whatever the caps are. |
 | NTF-10 | Limits, resets and waiting agents each have their own sound, chosen by the user or off. Sounds MUST be free of third-party copyright; `scripts/make-sounds.py` synthesizes them. |
-| NTF-11 | Notifications carry CAMP's ASCII robot: excited for a reset, alarmed for a limit or a waiting agent. `scripts/make-robots.swift` draws them, and `scripts/test-alerts.sh` sends one alert of each kind. |
+| NTF-11 | Notifications carry CAMP's ASCII robot: excited for a reset, sad and red for a limit, alarmed for a waiting agent. `scripts/make-robots.swift` draws them, and `scripts/test-alerts.sh` sends one alert of each kind. |
 | NTF-12 | A reset can play confetti, and a waiting agent shows the alarmed robot beside the tray icon. Both can be turned off, MUST let clicks through, and MUST NOT take the keyboard. |
 | NTF-13 | With reduced motion on, confetti stays off until the user turns it on, and the robot only fades. Confetti also starts off on Windows until it is checked on a real PC. |
 
@@ -334,7 +334,7 @@ The app sends notifications. `camp watch` sends them when the app is not running
 | CLI-2 | JSON output MUST carry `schemaVersion`. Diagnostics go to stderr. |
 | CLI-5 | Tables MUST fit the terminal down to 28 columns: longer bars where there is room, then `5h` and `7d` for window names, then percentages without bars. On a short terminal the lines between providers go first. Piped output keeps one fixed layout. |
 | CLI-6 | Beside the sessions table, or below it on a narrow terminal, a small ASCII robot shows, and where it fits says, whether agents work, wait or rest. |
-| CLI-3 | Tables MUST NOT rely on colour. |
+| CLI-3 | Tables MUST NOT rely on colour. On a terminal, only the robot is coloured, by its mood; piped output, `NO_COLOR` and `TERM=dumb` stay plain. |
 | CLI-4 | Non-interactive commands MUST use non-zero exit codes on failure. |
 
 ## 11. Security and privacy

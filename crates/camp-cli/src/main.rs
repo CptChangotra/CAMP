@@ -1,3 +1,4 @@
+mod colour;
 mod screen;
 mod table;
 
@@ -5,7 +6,7 @@ use anyhow::{Context, Result, bail};
 use camp_core::config::{Config, Resets};
 use camp_core::engine::{self, Schedule, Snapshot, Watcher};
 use camp_core::providers::{self, ALL, POLLED};
-use camp_core::record::{ProviderRecord, Session, Status};
+use camp_core::record::{ProviderRecord, Session, SessionState, Status};
 use camp_core::setup::{self, Tool};
 use camp_core::store::Store;
 use camp_core::{ingest, opencode, process, view};
@@ -147,7 +148,9 @@ fn run(cli: Cli) -> Result<()> {
             refresh(&store, &config, None, false);
             let now = Utc::now();
             let snapshot = Watcher::new(store).snapshot(&config, now, true);
-            write!(out, "{}", overview(&snapshot, &config, Screen::find()))?;
+            let screen = Screen::find();
+            let text = overview(&snapshot, &config, screen, colour::wanted());
+            write!(out, "{text}")?;
         }
         Some(Cmd::Limits {
             provider,
@@ -465,7 +468,7 @@ fn draw_sessions(sessions: &[&Session], task: usize, extras: usize) -> String {
 }
 
 /// Everything at once: what plain `camp` prints.
-fn overview(snapshot: &Snapshot, config: &Config, screen: Option<Screen>) -> String {
+fn overview(snapshot: &Snapshot, config: &Config, screen: Option<Screen>, colour: bool) -> String {
     let (mut limits, notes) = limits_table(&snapshot.records, config, screen);
     let mut sessions = sessions_table(&snapshot.sessions, false, screen);
     if let Some(screen) = screen {
@@ -495,10 +498,36 @@ fn overview(snapshot: &Snapshot, config: &Config, screen: Option<Screen>) -> Str
             limits = without_inner_rules(&limits);
         }
     }
+    // Without a screen there is no robot to colour.
+    if colour && screen.is_some() {
+        sessions = paint_robot(&sessions, &snapshot.sessions);
+    }
     format!(
         "{}\n{limits}{notes}\n{sessions}",
         view::summary(&snapshot.sessions)
     )
+}
+
+/// The robot takes the colour of its mood, whether or not it has room to speak.
+fn paint_robot(text: &str, sessions: &[Session]) -> String {
+    let any = |state| sessions.iter().any(|s| s.state == state);
+    let code = if any(SessionState::NeedsYou) {
+        colour::ORANGE
+    } else if any(SessionState::Working) {
+        colour::GREEN
+    } else {
+        colour::DIM
+    };
+    let spoken = screen::robot(sessions, true);
+    let silent = screen::robot(sessions, false);
+    let art = match spoken
+        .iter()
+        .all(|a| text.lines().any(|l| l.ends_with(a.trim_end())))
+    {
+        true => spoken,
+        false => silent,
+    };
+    colour::art(text, &art, code)
 }
 
 fn without_inner_rules(table: &str) -> String {
@@ -743,7 +772,7 @@ mod tests {
         let snapshot = snapshot();
         for width in 28..200 {
             let screen = Some(Screen { width, height: 50 });
-            let text = overview(&snapshot, &Config::default(), screen);
+            let text = overview(&snapshot, &Config::default(), screen, false);
             let widest = text.lines().map(|l| l.chars().count()).max().unwrap();
             assert!(widest <= width, "{widest} > {width}\n{text}");
             assert!(text.contains("[| o o |]"), "no robot at {width}\n{text}");
@@ -754,7 +783,7 @@ mod tests {
     fn detail_follows_the_room() {
         let draw = |width, height| {
             let screen = Some(Screen { width, height });
-            overview(&snapshot(), &Config::default(), screen)
+            overview(&snapshot(), &Config::default(), screen, false)
         };
         let narrow = draw(44, 50);
         assert!(narrow.contains("| 5h ") && narrow.contains("50%") && !narrow.contains('#'));

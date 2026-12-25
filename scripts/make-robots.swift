@@ -10,6 +10,7 @@ let font = CTFontCreateWithGraphicsFont(CGFont(provider)!, 78, nil, nil) as NSFo
 for (name, color) in [
   ("alert", NSColor(srgbRed: 0.96, green: 0.69, blue: 0.30, alpha: 1)),
   ("excited", NSColor(srgbRed: 0.40, green: 0.81, blue: 0.59, alpha: 1)),
+  ("sad", NSColor(srgbRed: 1.0, green: 0.271, blue: 0.227, alpha: 1)),
 ] {
   let art = try! String(contentsOfFile: "assets/robots/\(name).txt", encoding: .utf8)
   let lines = art.split(separator: "\n")

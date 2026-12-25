@@ -346,11 +346,13 @@ pub fn ask_permission() {
     }
 }
 
-/// The robot shown in a notification: excited about a reset, alarmed otherwise.
+/// The robot shown in a notification: excited about a reset, sad about a
+/// limit, alarmed when an agent waits.
 fn robot(kind: Kind) -> Option<std::path::PathBuf> {
     let name = match kind {
         Kind::Reset => "excited.png",
-        Kind::Limit | Kind::NeedsYou => "alert.png",
+        Kind::Limit => "sad.png",
+        Kind::NeedsYou => "alert.png",
     };
     // macOS moves an attached file away, unless it is inside the app.
     #[cfg(target_os = "macos")]
@@ -367,7 +369,8 @@ fn robot(kind: Kind) -> Option<std::path::PathBuf> {
     {
         let png: &[u8] = match kind {
             Kind::Reset => include_bytes!("../../../assets/robots/excited.png"),
-            Kind::Limit | Kind::NeedsYou => include_bytes!("../../../assets/robots/alert.png"),
+            Kind::Limit => include_bytes!("../../../assets/robots/sad.png"),
+            Kind::NeedsYou => include_bytes!("../../../assets/robots/alert.png"),
         };
         let path = camp_core::config::state_dir().ok()?.join(name);
         if std::fs::read(&path).ok().as_deref() != Some(png) {
