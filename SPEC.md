@@ -283,10 +283,10 @@ The app sends notifications. `camp watch` sends them when the app is not running
 +------------------------------------------+
 | CAMP                2 working   [r] [=]  |
 +------------------------------------------+
-| Claude  *                                |
+| Claude                                   |
 |   Session   ########----   72%    2h 10m |
 |   Weekly    ####--------   38%    4d 3h  |
-| Codex                     1 free reset   |
+| Codex   *                 1 free reset   |
 |   Session   #-----------   12%    4h 9m  |
 | Copilot                 (i) 40m old      |
 |   Monthly   ######------   51%    9d     |
