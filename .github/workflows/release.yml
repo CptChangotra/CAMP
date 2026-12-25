@@ -1,8 +1,16 @@
 # Push a tag such as v0.1.0 to build every installer and attach it to a draft release.
+# Run it by hand on main with an existing tag to replace that release's files with a new build.
 name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The existing release to add the files to, such as v0.1.1
+        required: true
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
 permissions:
   contents: write
 jobs:
@@ -52,11 +60,11 @@ jobs:
       # The cask and winget manifests carry the checksums of these exact files. If the
       # release was already made by hand with a Mac build, keep that build and its cask.
       - run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          if gh release view "$TAG" >/dev/null 2>&1; then
             rm -f dist/*-macos.zip dist/*-macos.zip.sha256 dist/camp.rb
-            gh release upload "$GITHUB_REF_NAME" --clobber dist/*
+            gh release upload "$TAG" --clobber dist/*
           else
-            gh release create "$GITHUB_REF_NAME" --draft --generate-notes dist/*
+            gh release create "$TAG" --draft --generate-notes dist/*
           fi
         env:
           GH_TOKEN: ${{ github.token }}

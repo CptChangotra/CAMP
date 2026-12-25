@@ -8,6 +8,14 @@
 
 To publish from your own Mac without waiting, commit the cask that step 1 updated, push, and run `gh release create v0.2.0 dist/camp-0.2.0-macos.zip dist/camp-0.2.0-macos.zip.sha256`. The workflow then adds the Linux, Windows and winget files to that release and leaves your zip alone. In this case, copy `packaging/homebrew/camp.rb` to the tap instead. The checksum belongs to that exact zip, so don't mix the two.
 
+## A second build
+
+For a small fix without a new version number, run `scripts/release.sh 0.2.0 2`. Commit and push it, then:
+
+1. Add the Mac files: `gh release upload v0.2.0 dist/camp-0.2.0-build2-macos.zip dist/camp-0.2.0-build2-macos.zip.sha256`
+2. Rebuild the Linux and Windows files: `gh workflow run release.yml -f tag=v0.2.0`
+3. Copy `packaging/homebrew/camp.rb` to the tap. Its version becomes `0.2.0,2`, which Homebrew sees as an update.
+
 ## winget
 
 winget installs from Microsoft's public list, [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs), so every version needs a pull request there. Do this after the GitHub release is published, because their checks download the installer from it.

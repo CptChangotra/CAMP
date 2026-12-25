@@ -380,7 +380,13 @@ fn show_snapshot(popover: &Popover, tray: &Tray, snapshot: &Snapshot, config: &C
     popover.set_attention(needs_you);
     // New cards would drop the one being dragged.
     if popover.get_drag_from() < 0 {
-        popover.set_providers(model(snapshot.records.iter().map(|r| card(r, config, now))));
+        popover.set_providers(model(snapshot.records.iter().map(|r| {
+            let working = snapshot
+                .sessions
+                .iter()
+                .any(|s| s.harness == r.id && s.state == SessionState::Working);
+            card(r, working, config, now)
+        })));
     }
     let active = snapshot.sessions.iter().filter(|s| s.is_active()).count();
     popover.set_hidden_sessions(active.saturating_sub(MAX_SESSIONS) as i32);
@@ -418,7 +424,12 @@ fn show_snapshot(popover: &Popover, tray: &Tray, snapshot: &Snapshot, config: &C
     }
 }
 
-fn card(record: &ProviderRecord, config: &Config, now: chrono::DateTime<Utc>) -> ProviderCard {
+fn card(
+    record: &ProviderRecord,
+    working: bool,
+    config: &Config,
+    now: chrono::DateTime<Utc>,
+) -> ProviderCard {
     let limits = record.limits.iter().map(|limit| {
         let caps = config.caps_for(&record.id, &limit.key);
         let level = match (caps.first(), caps.last()) {
@@ -442,7 +453,6 @@ fn card(record: &ProviderRecord, config: &Config, now: chrono::DateTime<Utc>) ->
     ProviderCard {
         id: record.id.as_str().into(),
         name: record.name.as_str().into(),
-        plan: record.plan.as_str().into(),
         note: view::note(record, now).into(),
         stale: record
             .reset_credits
@@ -450,6 +460,7 @@ fn card(record: &ProviderRecord, config: &Config, now: chrono::DateTime<Utc>) ->
             .is_none_or(|c| c.available == 0),
         help: record.help.as_str().into(),
         connect: record.status == Status::NeedsSetup,
+        working,
         limits: model(limits),
     }
 }

@@ -257,7 +257,6 @@ struct Detail {
     bar: Option<usize>,
     /// `5h` and `7d` for Session and Weekly.
     short: bool,
-    plan: bool,
     resets: bool,
     /// Longest provider name.
     name: usize,
@@ -271,7 +270,6 @@ impl Detail {
     const USUAL: Self = Self {
         bar: Some(USUAL_BAR),
         short: false,
-        plan: true,
         resets: true,
         name: usize::MAX,
     };
@@ -290,17 +288,13 @@ impl Detail {
             short: true,
             ..Self::USUAL
         };
-        let no_plan = Self {
-            plan: false,
-            ..plain
-        };
         let no_resets = Self {
             resets: false,
-            ..no_plan
+            ..plain
         };
         bars(WIDEST_BAR, false)
             .chain(bars(USUAL_BAR, true))
-            .chain([plain, no_plan, no_resets])
+            .chain([plain, no_resets])
             .chain((4..11).rev().map(move |name| Self { name, ..no_resets }))
     }
 }
@@ -342,12 +336,7 @@ fn draw_limits(records: &[ProviderRecord], config: &Config, detail: Detail) -> S
         if !rows.is_empty() {
             rows.push(Vec::new());
         }
-        let name = if record.plan.is_empty() || !detail.plan {
-            record.name.clone()
-        } else {
-            format!("{} {}", record.name, record.plan)
-        };
-        let name = table::shorten(&name, detail.name);
+        let name = table::shorten(&record.name, detail.name);
         for (i, limit) in record.limits.iter().enumerate() {
             let first = |text: String| if i == 0 { text } else { String::new() };
             rows.push(vec![
@@ -720,7 +709,6 @@ mod tests {
 
     fn snapshot() -> Snapshot {
         let mut record = ProviderRecord::new("agy", "Antigravity", Source::Api, Utc::now());
-        record.plan = "Pro".into();
         record.limits = [
             ("session", "Session", None),
             ("weekly:x", "Weekly", Some("Claude & GPT")),

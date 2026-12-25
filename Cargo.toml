@@ -8,6 +8,10 @@ edition = "2024"
 license = "GPL-3.0-only"
 rust-version = "1.95"
 
+[workspace.metadata]
+# Counts releases of the same version. scripts/release.sh sets it.
+build = 2
+
 [workspace.dependencies]
 camp-core = { path = "crates/camp-core" }
 anyhow = "1"

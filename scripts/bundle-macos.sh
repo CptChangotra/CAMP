@@ -23,6 +23,7 @@ else
 fi
 
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+build=$(sed -n 's/^build = //p' Cargo.toml)
 name=${CAMP_APP_NAME:-CAMP}
 id=${CAMP_BUNDLE_ID:-dev.camp.CAMP}
 app=dist/$name.app
@@ -52,7 +53,7 @@ cat >"$app/Contents/Info.plist" <<PLIST
   <key>CFBundleIconFile</key><string>CAMP</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
-  <key>CFBundleVersion</key><string>$version</string>
+  <key>CFBundleVersion</key><string>$build</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>

@@ -2,7 +2,13 @@
 
 All notable changes to **CAMP** are documented in this file.
 
-## [0.1.1] - 25-12-2026
+## [0.1.1] - 25-12-2026 (Build 2)
+
+### New
+- **See who is busy**: A green dot next to each provider with an agent at work.
+
+### Changed
+- Your plan's name, such as "Plus" beside Codex, is gone from the menu bar window and the tables.
 
 ### Fixed
 - **Every click counts**: After closing CAMP by clicking its menu bar icon, the next click could do nothing. Now it opens every time.
