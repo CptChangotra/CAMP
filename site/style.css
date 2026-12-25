@@ -78,6 +78,8 @@ nav a.button:hover { background: #0077ed; }
 .stage3d { position: relative; perspective: 1400px; max-width: 1080px; margin-inline: auto; }
 .tilt { transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(var(--s, 1)); transition: transform .25s ease-out; }
 .tilt img { width: 100%; height: auto; border-radius: var(--radius); }
+/* CAMP's window, in the free space under the notification and clear of the robot's label. */
+.tilt .panel { position: absolute; top: 16.4%; right: 1.2%; width: 28%; height: auto; border-radius: 3.6% / 2.7%; box-shadow: 0 18px 50px rgba(0,0,0,.55); }
 .float { position: absolute; display: flex; align-items: center; gap: 6px; padding: 9px 16px; font-size: 13px; background: rgba(44,44,46,.78); border: 1px solid var(--line); border-radius: 99px; -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); box-shadow: 0 18px 40px rgba(0,0,0,.45); }
 .motion .float { animation: bob 6s ease-in-out infinite alternate; }
 .f1 { top: -18px; left: -28px; z-index: 1; }
