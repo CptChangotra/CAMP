@@ -34,7 +34,7 @@ fi
 case ":$PATH:" in *":$prefix/bin:"*) ;; *) echo "Add $prefix/bin to your PATH to use the camp command." ;; esac
 
 # Connections made from another copy still run that copy.
-if grep -qs 'camp.* ingest' ~/.claude/settings.json && ! grep -qF "$app/" ~/.claude/settings.json; then
+if grep -qs 'camp.* ingest' ~/.claude/settings.json && ! grep -qF -e "$app/" -e "'$command'" ~/.claude/settings.json; then
   echo "Claude Code is connected to a different copy of CAMP. To use this one, run: $command setup claude"
 fi
 if [[ ${1:-} != --no-launch ]]; then open "$app"; fi

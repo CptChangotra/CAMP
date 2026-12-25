@@ -552,6 +552,9 @@ fn connect_window(
     // Clicking the icon of an open popover first takes its focus away, which
     // closes it; the click itself must then not open it again.
     let closed_at = Rc::new(Cell::new(None::<Instant>));
+    // Each opening builds a new window, which says it has no focus before it
+    // gets any. Only losing focus it had closes it.
+    let had_focus = Rc::new(Cell::new(false));
 
     let close = Rc::new({
         let (popover, shared, closed_at) = (popover.as_weak(), shared.clone(), closed_at.clone());
@@ -568,11 +571,12 @@ fn connect_window(
     });
 
     tray.on_open({
-        let (popover, shared, close, wake) = (
+        let (popover, shared, close, wake, had_focus) = (
             popover.as_weak(),
             shared.clone(),
             close.clone(),
             wake_watcher.clone(),
+            had_focus.clone(),
         );
         move || {
             if shared.visible.load(Relaxed) {
@@ -588,6 +592,7 @@ fn connect_window(
                 return;
             };
             shared.visible.store(true, Relaxed);
+            had_focus.set(false);
             // The answer may have changed in the system's settings.
             std::thread::spawn(platform::ask_permission);
             let _ = wake.send(());
@@ -613,8 +618,6 @@ fn connect_window(
 
     popover.window().on_winit_window_event({
         let (close, weak) = (close.clone(), popover.as_weak());
-        // A window that was just built says it has no focus before it gets any.
-        let had_focus = Cell::new(false);
         move |_, event| {
             // Debug builds can stay open for screenshots.
             let pinned = weak.upgrade().is_none_or(|p| p.get_standalone())

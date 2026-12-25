@@ -2,6 +2,12 @@
 
 All notable changes to **CAMP** are documented in this file.
 
+## [0.1.1] - 25-12-2026
+
+### Fixed
+- **Every click counts**: After closing CAMP by clicking its menu bar icon, the next click could do nothing. Now it opens every time.
+- The Mac install script no longer says that Claude Code is connected to a different copy of CAMP when it isn't.
+
 ## [0.1.0] - 25-12-2026
 
 The first release. All your coding agents, one menu bar.
@@ -34,4 +40,5 @@ The first release. All your coding agents, one menu bar.
 - The Windows version has only been tested under Wine so far. Please [report](https://github.com/CptChangotra/CAMP/issues) what you see on a real PC.
 - The builds are not signed by Apple or Microsoft. Homebrew clears the macOS quarantine flag for you, and Windows SmartScreen may show a warning.
 
+[0.1.1]: https://github.com/CptChangotra/CAMP/releases/tag/v0.1.1
 [0.1.0]: https://github.com/CptChangotra/CAMP/releases/tag/v0.1.0

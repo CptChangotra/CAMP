@@ -756,7 +756,7 @@ dependencies = [
 
 [[package]]
 name = "camp-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "camp-core",
@@ -777,7 +777,7 @@ dependencies = [
 
 [[package]]
 name = "camp-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "camp-core",
@@ -791,7 +791,7 @@ dependencies = [
 
 [[package]]
 name = "camp-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "chrono",
