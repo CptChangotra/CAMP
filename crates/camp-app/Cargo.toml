@@ -1,0 +1,40 @@
+[package]
+name = "camp-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+camp-core.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+notify-rust = { version = "4", features = ["preview-macos-un"] }
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "accessibility", "system-tray", "unstable-winit-030"] }
+
+# Skia has no ready-made build for the GNU toolchain on Windows.
+[target.'cfg(not(all(windows, target_env = "gnu")))'.dependencies]
+slint = { version = "1.19", default-features = false, features = ["renderer-skia"] }
+
+[target.'cfg(all(windows, target_env = "gnu"))'.dependencies]
+slint = { version = "1.19", default-features = false, features = ["renderer-femtovg"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5"
+x11rb = "0.13"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-foundation = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+i-slint-backend-testing = "=1.19.1"
+
+[build-dependencies]
+slint-build = "1.19"
+winresource = "0.1"

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=CAMP
+Comment=Limits and live sessions of your coding agents
+Exec=camp-app
+Icon=camp
+Terminal=false
+Categories=Development;Utility;
+Keywords=claude;codex;copilot;opencode;agent;
+StartupNotify=false

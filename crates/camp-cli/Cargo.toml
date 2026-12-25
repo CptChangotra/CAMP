@@ -1,0 +1,20 @@
+[package]
+name = "camp-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "camp"
+path = "src/main.rs"
+
+[dependencies]
+camp-core.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+clap = { version = "4", features = ["derive"] }
+clap_complete = "4"
+rpassword = "7"
+serde_json.workspace = true
+terminal_size = "0.4"

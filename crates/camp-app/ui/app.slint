@@ -1,0 +1,703 @@
+import { Palette } from "std-widgets.slint";
+import "fonts/JetBrainsMonoNerdFont-Regular.ttf";
+import "fonts/JetBrainsMonoNerdFont-Medium.ttf";
+import "fonts/JetBrainsMonoNerdFont-SemiBold.ttf";
+
+export struct LimitRow { title: string, scope: string, used: float, percent: string, resets: string, level: int }
+export struct ProviderCard { id: string, name: string, plan: string, note: string, stale: bool, help: string, connect: bool, limits: [LimitRow] }
+export struct SessionRow { id: string, project: string, task: string, agent: string, status: string, state: int, when: string }
+export struct Piece { left: bool, vx: float, vy: float, size: length, spin: float, tint: color }
+export struct Connection { id: string, name: string, connected: bool }
+
+export global Theme {
+    // Width shared by the controls at the top of the settings.
+    out property <length> control: 236px;
+    // 0 follows the system, 1 is light, 2 is dark.
+    in-out property <int> mode;
+    out property <string> font: "JetBrainsMono Nerd Font";
+    out property <bool> dark: mode == 2 || (mode == 0 && Palette.color-scheme == ColorScheme.dark);
+    out property <color> surface: dark ? #1d1d20 : #fcfcfb;
+    out property <color> edge: dark ? #ffffff1f : #00000024;
+    out property <color> line: dark ? #ffffff14 : #00000012;
+    out property <color> raised: dark ? #ffffff12 : #0000000d;
+    out property <color> hover: dark ? #ffffff1f : #00000017;
+    out property <color> ink: dark ? #f3f3f1 : #1b1b1d;
+    out property <color> quiet: dark ? #a2a2a8 : #66666c;
+    out property <color> meter: dark ? #dcdcd8 : #37373b;
+    out property <color> warn: dark ? #f5b14c : #a96400;
+    out property <color> warn-fill: dark ? #f5b14c : #e2951f;
+    out property <color> bad: dark ? #ff7a6e : #c22f22;
+    out property <color> good: dark ? #67cf96 : #1c8450;
+}
+
+component Label inherits Text {
+    color: Theme.ink;
+    font-size: 13px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component Pressable {
+    in property <string> label;
+    in property <length> radius: 6px;
+    in property <brush> fill: transparent;
+    in property <brush> hover-fill: Theme.hover;
+    out property <bool> hovered: touch.has-hover;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        border-radius: root.radius;
+        background: touch.has-hover ? root.hover-fill : root.fill;
+        border-width: focus.has-focus ? 2px : 0px;
+        border-color: Theme.quiet;
+    }
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") { root.clicked(); return accept; }
+            reject
+        }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    }
+    @children
+}
+
+component IconButton inherits Pressable {
+    in property <string> commands;
+    in property <bool> spinning;
+    width: 26px;
+    height: 26px;
+    icon := Path {
+        width: 14px;
+        height: 14px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.commands;
+        stroke: root.hovered ? Theme.ink : Theme.quiet;
+        stroke-width: 1.6px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        opacity: root.spinning ? 0.35 : 1;
+        animate opacity { duration: 200ms; }
+    }
+}
+
+component TextButton inherits Pressable {
+    in property <bool> primary;
+    fill: primary ? Theme.ink : Theme.raised;
+    // The active choice looks the same with the pointer on it.
+    hover-fill: primary ? Theme.ink : Theme.hover;
+    height: 26px;
+    min-width: text.preferred-width + 22px;
+    text := Label {
+        text: root.label;
+        width: 100%;
+        horizontal-alignment: center;
+        font-size: 12px;
+        font-weight: 500;
+        color: root.primary ? Theme.surface : Theme.ink;
+    }
+}
+
+component Divider inherits Rectangle { height: 1px; background: Theme.line; }
+
+component Heading inherits Label { font-size: 11px; font-weight: 600; color: Theme.quiet; }
+
+component Meter inherits Rectangle {
+    in property <LimitRow> item;
+    height: 5px;
+    border-radius: 2.5px;
+    background: Theme.raised;
+    accessible-role: progress-indicator;
+    accessible-label: item.title;
+    accessible-value: item.percent;
+    Rectangle {
+        x: 0;
+        height: 100%;
+        width: item.used <= 0 ? 0px : max(5px, parent.width * min(1, item.used));
+        border-radius: 2.5px;
+        background: item.level == 2 ? Theme.bad : item.level == 1 ? Theme.warn-fill : Theme.meter;
+        animate width { duration: 350ms; easing: ease-out; }
+    }
+}
+
+component LimitLine inherits HorizontalLayout {
+    in property <LimitRow> item;
+    height: 21px;
+    spacing: 10px;
+    Label { width: 152px; text: item.scope == "" ? item.title : item.title + ", " + item.scope; font-size: 12px; color: Theme.quiet; }
+    VerticalLayout { alignment: center; horizontal-stretch: 1; Meter { item: root.item; } }
+    Label {
+        width: 42px;
+        horizontal-alignment: right;
+        text: item.percent;
+        font-size: 12px;
+        font-weight: item.level > 0 ? 600 : 500;
+        color: item.level == 2 ? Theme.bad : item.level == 1 ? Theme.warn : Theme.ink;
+    }
+    Label { width: 66px; horizontal-alignment: right; text: item.resets; font-size: 12px; color: Theme.quiet; }
+}
+
+component Logo inherits Image {
+    in property <string> of;
+    width: 15px;
+    height: 15px;
+    image-fit: contain;
+    colorize: Theme.ink;
+    source: of == "claude" ? @image-url("logos/claude.svg")
+        : of == "codex" ? @image-url("logos/codex.svg")
+        : of == "copilot" ? @image-url("logos/copilot.svg")
+        : of == "opencode" ? @image-url("logos/opencode.svg")
+        : @image-url("logos/agy.svg");
+}
+
+component Provider inherits VerticalLayout {
+    in property <ProviderCard> card;
+    callback connect();
+    padding-top: 9px;
+    padding-bottom: 9px;
+    spacing: 1px;
+    HorizontalLayout {
+        height: 24px;
+        spacing: 7px;
+        VerticalLayout { alignment: center; Logo { of: card.id; } }
+        Label { text: card.name; font-weight: 600; }
+        if card.plan != "": Label { text: card.plan; font-size: 12px; color: Theme.quiet; }
+        Rectangle { horizontal-stretch: 1; }
+        if card.note != "": Label { text: card.note; font-size: 11px; color: card.stale ? Theme.quiet : Theme.good; }
+        if card.connect: VerticalLayout {
+            alignment: center;
+            TextButton { height: 22px; label: "Connect"; clicked => { root.connect(); } }
+        }
+    }
+    for limit in card.limits: LimitLine { item: limit; }
+    if card.help != "": Label { text: card.help; font-size: 12px; color: Theme.quiet; wrap: word-wrap; overflow: clip; }
+}
+
+component SessionLine inherits Pressable {
+    in property <SessionRow> item;
+    label: "Go to " + item.project + ", " + item.status;
+    height: 38px;
+    HorizontalLayout {
+    padding-left: 8px;
+    padding-right: 8px;
+    spacing: 10px;
+    VerticalLayout {
+        alignment: center;
+        width: 8px;
+        Rectangle {
+            height: 8px;
+            border-radius: 4px;
+            background: item.state == 0 ? Theme.warn-fill : item.state == 1 ? Theme.good : transparent;
+            border-width: item.state > 1 ? 1.5px : 0px;
+            border-color: Theme.quiet;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        Label { text: item.project; font-weight: item.state == 0 ? 600 : 500; }
+        Label { text: item.task == "" ? item.agent : item.agent + " · " + item.task; font-size: 11px; color: Theme.quiet; }
+    }
+    VerticalLayout {
+        alignment: center;
+        Label { horizontal-alignment: right; text: item.status; font-size: 12px; font-weight: item.state == 0 ? 600 : 400; color: item.state == 0 ? Theme.warn : Theme.quiet; }
+        Label { horizontal-alignment: right; text: item.when; font-size: 11px; color: Theme.quiet; }
+    }
+    }
+}
+
+component Chooser inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <length> control-width: 134px;
+    // -1 and 1 step through the choices, 0 plays the current one.
+    callback step(int);
+    height: 30px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    Label { text: root.label; horizontal-stretch: 1; }
+    Rectangle {
+        width: root.control-width;
+        border-radius: 6px;
+        background: Theme.raised;
+        HorizontalLayout {
+            IconButton { label: root.label + ", previous"; commands: "M15 6 L9 12 L15 18"; clicked => { root.step(-1); } }
+            TextButton { min-width: 0px; horizontal-stretch: 1; label: root.value; clicked => { root.step(0); } }
+            IconButton { label: root.label + ", next"; commands: "M9 6 L15 12 L9 18"; clicked => { root.step(1); } }
+        }
+    }
+}
+
+// Choices side by side, in equal parts of the same width in every row.
+component Segments inherits HorizontalLayout {
+    in property <string> label;
+    in property <[string]> choices;
+    in property <int> chosen;
+    callback choose(int);
+    height: 34px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    Label { text: root.label; horizontal-stretch: 1; }
+    HorizontalLayout {
+        width: Theme.control;
+        spacing: 4px;
+        for name[i] in root.choices: TextButton {
+            width: (Theme.control - 4px * (root.choices.length - 1)) / root.choices.length;
+            label: name;
+            primary: root.chosen == i;
+            clicked => { root.choose(i); }
+        }
+    }
+}
+
+component Switch inherits Pressable {
+    in property <bool> on;
+    height: 30px;
+    fill: transparent;
+    accessible-role: switch;
+    accessible-checked: on;
+    HorizontalLayout {
+        Label { text: root.label; horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 32px;
+                height: 19px;
+                border-radius: 9.5px;
+                background: root.on ? Theme.good : Theme.hover;
+                Rectangle {
+                    x: root.on ? 15px : 2px;
+                    width: 15px;
+                    height: 15px;
+                    border-radius: 7.5px;
+                    background: white;
+                    animate x { duration: 120ms; easing: ease-out; }
+                }
+            }
+        }
+    }
+}
+
+component Stepper inherits HorizontalLayout {
+    in property <string> label;
+    in property <int> value;
+    callback change(int);
+    height: 30px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    spacing: 4px;
+    Label { text: root.label; horizontal-stretch: 1; }
+    IconButton { label: root.label + ", lower"; commands: "M6 12 L18 12"; clicked => { root.change(root.value - 5); } }
+    Label { width: 38px; horizontal-alignment: center; text: root.value + "%"; }
+    IconButton { label: root.label + ", higher"; commands: "M6 12 L18 12 M12 6 L12 18"; clicked => { root.change(root.value + 5); } }
+}
+
+export component Popover inherits Window {
+    in property <string> summary;
+    in property <bool> attention;
+    // No tray to live in: an ordinary window instead of a popover.
+    in property <bool> standalone;
+    in property <bool> refreshing;
+    in property <[ProviderCard]> providers;
+    in property <[SessionRow]> sessions;
+    in property <int> hidden-sessions;
+    in property <[Connection]> connections;
+    in property <string> error;
+    in property <int> first-cap;
+    in property <int> last-cap;
+    in property <bool> notifications-blocked;
+    in property <bool> notify-caps;
+    in property <bool> notify-resets;
+    in property <bool> notify-gifts;
+    in property <bool> notify-needs-you;
+    in property <string> menu-bar;
+    in property <bool> has-gauge;
+    in property <bool> show-percent;
+    in property <bool> resets-at;
+    in property <string> limit-sound;
+    in property <string> reset-sound;
+    in property <string> needs-you-sound;
+    in property <bool> confetti;
+    in property <bool> exclamation;
+    in property <bool> launch-at-login;
+    in property <bool> checking-key;
+    in property <string> plan-title;
+    in property <string> plan-summary;
+    in property <string> plan-path;
+    in property <string> plan-change;
+    // 0 overview, 1 settings, 2 confirm a connection, 3 OpenCode key
+    in-out property <int> page;
+    out property <length> content-height: body.preferred-height;
+
+    // Reordering providers: which one is held, where, and over which.
+    out property <int> drag-from: -1;
+    property <int> drag-to: -1;
+    property <length> drag-y;
+    property <length> drag-grip;
+
+    callback move-provider(int, int);
+    callback focus-session(string);
+    callback step-sound(string, int);
+    callback step-menu-bar(int);
+    callback set-resets-at(bool);
+    callback refresh();
+    callback dismiss();
+    callback quit();
+    callback resized();
+    callback preview-connection(string);
+    callback confirm-connection();
+    callback disconnect(string);
+    callback set-theme(int);
+    callback set-cap(int, int);
+    callback toggle(string);
+    callback toggle-login();
+    callback save-key(string);
+
+    title: "CAMP";
+    no-frame: !root.standalone;
+    always-on-top: !root.standalone;
+    background: transparent;
+    width: 396px;
+    preferred-height: content-height;
+    default-font-family: Theme.font;
+    default-font-size: 13px;
+    changed content-height => { root.resized(); }
+
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                if (root.page == 0) { root.dismiss(); } else { root.page = 0; }
+                return accept;
+            }
+            if (event.text == "r" && root.page == 0) { root.refresh(); return accept; }
+            if (event.text == "," && event.modifiers.control) { root.page = 1; return accept; }
+            if (event.text == "q" && event.modifiers.control) { root.quit(); return accept; }
+            reject
+        }
+        Rectangle {
+            background: Theme.surface;
+            border-radius: root.standalone ? 0px : 12px;
+            border-width: root.standalone ? 0px : 1px;
+            border-color: Theme.edge;
+            clip: true;
+            body := VerticalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 10px;
+                padding-bottom: 10px;
+                alignment: start;
+
+                HorizontalLayout {
+                    height: 32px;
+                    padding-top: 3px;
+                    padding-bottom: 3px;
+                    spacing: 2px;
+                    if root.page != 0: IconButton { label: "Back"; commands: "M15 5 L8 12 L15 19"; clicked => { root.page = 0; } }
+                    Label {
+                        horizontal-stretch: 1;
+                        font-size: 14px;
+                        font-weight: 600;
+                        text: root.page == 0 ? root.summary : root.page == 1 ? "Settings" : root.page == 3 ? "Connect OpenCode Go" : root.plan-title;
+                        color: root.page == 0 && root.attention ? Theme.warn : Theme.ink;
+                    }
+                    if root.page == 0: IconButton {
+                        label: "Refresh";
+                        spinning: root.refreshing;
+                        commands: "M20 11 A8 8 0 1 0 18 17 M20 5 L20 11 L14 11";
+                        clicked => { root.refresh(); }
+                    }
+                    if root.page == 0: IconButton {
+                        label: "Settings";
+                        commands: "M4 7 L13 7 M19 7 L20 7 M13 7 A3 3 0 1 0 19 7 A3 3 0 1 0 13 7 M4 17 L5 17 M11 17 L20 17 M5 17 A3 3 0 1 0 11 17 A3 3 0 1 0 5 17";
+                        clicked => { root.page = 1; }
+                    }
+                }
+
+                if root.error != "": Label { text: root.error; font-size: 12px; color: Theme.bad; wrap: word-wrap; overflow: clip; }
+
+                if root.page == 0: VerticalLayout {
+                    list := Rectangle {
+                        height: cards.preferred-height;
+                        cards := VerticalLayout {
+                            for card[i] in root.providers: slot := Rectangle {
+                                property <bool> over: root.drag-from >= 0 && root.drag-y >= self.y && root.drag-y < self.y + self.height;
+                                changed over => { if (self.over) { root.drag-to = i; } }
+                                height: content.preferred-height;
+                                grip := TouchArea {
+                                    enabled: root.providers.length > 1;
+                                    mouse-cursor: root.drag-from >= 0 ? MouseCursor.grabbing : MouseCursor.grab;
+                                    moved => {
+                                        if (root.drag-from < 0 && abs(self.mouse-y - self.pressed-y) > 4px) {
+                                            root.drag-to = i;
+                                            root.drag-grip = self.pressed-y;
+                                            root.drag-from = i;
+                                        }
+                                        root.drag-y = slot.y + self.mouse-y;
+                                    }
+                                    pointer-event(event) => {
+                                        if (root.drag-from >= 0 && (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel)) {
+                                            if (event.kind == PointerEventKind.up && root.drag-to != root.drag-from) {
+                                                root.move-provider(root.drag-from, root.drag-to);
+                                            }
+                                            root.drag-from = -1;
+                                        }
+                                    }
+                                }
+                                content := VerticalLayout {
+                                    Divider { }
+                                    Provider { opacity: root.drag-from == i ? 0.25 : 1; card: card; connect => { root.preview-connection(card.id); } }
+                                }
+                                if root.drag-from >= 0 && root.drag-to == i && root.drag-from != i: Rectangle {
+                                    y: root.drag-from < i ? parent.height - 1px : -1px;
+                                    height: 2px;
+                                    border-radius: 1px;
+                                    background: Theme.good;
+                                }
+                            }
+                        }
+                        if root.drag-from >= 0: Rectangle {
+                            x: -8px;
+                            y: clamp(root.drag-y - root.drag-grip, 0px, max(0px, list.height - self.height));
+                            width: list.width + 16px;
+                            height: held.preferred-height;
+                            border-radius: 8px;
+                            background: Theme.surface;
+                            border-width: 1px;
+                            border-color: Theme.edge;
+                            drop-shadow-blur: 14px;
+                            drop-shadow-offset-y: 3px;
+                            drop-shadow-color: #00000040;
+                            held := VerticalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                Provider { card: root.providers[root.drag-from]; }
+                            }
+                        }
+                    }
+                    if root.providers.length == 0: Label {
+                        height: 64px;
+                        text: "No coding agents found yet. CAMP looks for Claude Code, Codex, Copilot, OpenCode and Antigravity.";
+                        color: Theme.quiet;
+                        wrap: word-wrap;
+                    }
+                    if root.sessions.length > 0: VerticalLayout {
+                        Divider { }
+                        padding-bottom: 2px;
+                        Heading { height: 30px; text: "Sessions"; }
+                        for session in root.sessions: HorizontalLayout {
+                            // The highlight reaches past the text, which stays aligned.
+                            padding-left: -8px;
+                            padding-right: -8px;
+                            SessionLine { item: session; clicked => { root.focus-session(session.id); } }
+                        }
+                        if root.hidden-sessions > 0: Label { height: 24px; text: root.hidden-sessions + " more"; font-size: 11px; color: Theme.quiet; }
+                    }
+                }
+
+                if root.page == 0 && root.standalone: VerticalLayout {
+                    padding-top: 6px;
+                    spacing: 8px;
+                    Divider { }
+                    Label { text: "This desktop has no system tray, so CAMP runs as a window. Close it to quit."; font-size: 11px; color: Theme.quiet; wrap: word-wrap; overflow: clip; }
+                }
+
+                if root.page == 1: VerticalLayout {
+                    Divider { }
+                    Rectangle { height: 6px; }
+                    Segments { label: "Appearance"; choices: ["System", "Light", "Dark"]; chosen: Theme.mode; choose(i) => { root.set-theme(i); } }
+                    Chooser { height: 34px; padding-top: 4px; padding-bottom: 4px; label: "Menu bar"; control-width: Theme.control; value: root.menu-bar; step(by) => { root.step-menu-bar(by == 0 ? 1 : by); } }
+                    if root.has-gauge: Segments { label: "Percentage"; choices: ["Show", "Hide"]; chosen: root.show-percent ? 0 : 1; choose(i) => { if ((i == 0) != root.show-percent) { root.toggle("percent"); } } }
+                    Segments { label: "Show resets"; choices: ["in 2h 10m", "at 14:30"]; chosen: root.resets-at ? 1 : 0; choose(i) => { root.set-resets-at(i == 1); } }
+                    Rectangle { height: 10px; }
+                    Divider { }
+                    Heading { height: 30px; text: "Notify me when"; }
+                    if root.notifications-blocked: Label { text: "macOS is hiding CAMP's notifications. Allow them in System Settings, Notifications, CAMP."; font-size: 12px; color: Theme.warn; wrap: word-wrap; overflow: clip; }
+                    Switch { label: "A limit is getting close"; on: root.notify-caps; clicked => { root.toggle("caps"); } }
+                    if root.notify-caps: Stepper { label: "First warning"; value: root.first-cap; change(v) => { root.set-cap(0, v); } }
+                    if root.notify-caps: Stepper { label: "Last warning"; value: root.last-cap; change(v) => { root.set-cap(1, v); } }
+                    Switch { label: "A limit I was close to resets"; on: root.notify-resets; clicked => { root.toggle("resets"); } }
+                    Switch { label: "I get a free or early reset"; on: root.notify-gifts; clicked => { root.toggle("gifts"); } }
+                    Switch { label: "An agent is waiting for me"; on: root.notify-needs-you; clicked => { root.toggle("needs-you"); } }
+                    Rectangle { height: 6px; }
+                    Divider { }
+                    Heading { height: 30px; text: "Alerts"; }
+                    Chooser { label: "Sound for a limit"; value: root.limit-sound; step(by) => { root.step-sound("limit", by); } }
+                    Chooser { label: "Sound for a reset"; value: root.reset-sound; step(by) => { root.step-sound("reset", by); } }
+                    Chooser { label: "Sound when an agent needs me"; value: root.needs-you-sound; step(by) => { root.step-sound("needs-you", by); } }
+                    Switch { label: "Robot when an agent needs me"; on: root.exclamation; clicked => { root.toggle("exclamation"); } }
+                    Switch { label: "Confetti on a reset"; on: root.confetti; clicked => { root.toggle("confetti"); } }
+                    Rectangle { height: 6px; }
+                    Divider { }
+                    Switch { height: 40px; label: "Open CAMP when I log in"; on: root.launch-at-login; clicked => { root.toggle-login(); } }
+                    Divider { }
+                    Heading { height: 30px; text: "Connections"; }
+                    for item in root.connections: HorizontalLayout {
+                        height: 32px;
+                        Label { text: item.name; horizontal-stretch: 1; }
+                        VerticalLayout {
+                            alignment: center;
+                            TextButton {
+                                label: item.connected ? "Disconnect" : "Connect";
+                                clicked => { if (item.connected) { root.disconnect(item.id); } else { root.preview-connection(item.id); } }
+                            }
+                        }
+                    }
+                    Rectangle { height: 8px; }
+                    Divider { }
+                    HorizontalLayout { padding-top: 10px; alignment: end; TextButton { label: "Quit CAMP"; clicked => { root.quit(); } } }
+                }
+
+                if root.page == 3: VerticalLayout {
+                    spacing: 10px;
+                    Divider { }
+                    Label { text: "Paste the API key you use for OpenCode Go."; wrap: word-wrap; overflow: clip; }
+                    Rectangle {
+                        height: 32px;
+                        border-radius: 6px;
+                        background: Theme.raised;
+                        border-width: 1px;
+                        border-color: key.has-focus ? Theme.quiet : Theme.edge;
+                        clip: true;
+                        if key.text == "": Label { x: 10px; text: "OpenCode key"; color: Theme.quiet; }
+                        key := TextInput {
+                            x: 10px;
+                            width: parent.width - 20px;
+                            height: 100%;
+                            vertical-alignment: center;
+                            single-line: true;
+                            input-type: InputType.password;
+                            enabled: !root.checking-key;
+                            color: Theme.ink;
+                            font-size: 13px;
+                            selection-background-color: Theme.quiet;
+                            selection-foreground-color: Theme.surface;
+                            accessible-label: "OpenCode key";
+                            accepted => { root.save-key(self.text); }
+                            init => { self.focus(); }
+                        }
+                    }
+                    Label { text: "It is stored in your system's keychain and sent only to opencode.ai."; font-size: 12px; color: Theme.quiet; wrap: word-wrap; overflow: clip; }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 6px;
+                        TextButton { label: "Cancel"; clicked => { root.page = 0; } }
+                        TextButton { label: root.checking-key ? "Checking…" : "Connect"; primary: true; clicked => { if (!root.checking-key) { root.save-key(key.text); } } }
+                    }
+                }
+
+                if root.page == 2: VerticalLayout {
+                    spacing: 10px;
+                    Divider { }
+                    Label { text: root.plan-summary; wrap: word-wrap; overflow: clip; }
+                    Label { text: "This is the exact change to " + root.plan-path + ". CAMP backs the file up first."; font-size: 12px; color: Theme.quiet; wrap: word-wrap; overflow: clip; }
+                    Rectangle {
+                        background: Theme.raised;
+                        border-radius: 6px;
+                        VerticalLayout {
+                            padding: 10px;
+                            Label { text: root.plan-change; font-size: 10px; wrap: char-wrap; overflow: clip; }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 6px;
+                        TextButton { label: "Cancel"; clicked => { root.page = 0; } }
+                        TextButton { label: "Connect"; primary: true; clicked => { root.confirm-connection(); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component Overlay inherits Window {
+    // Who is waiting; empty for confetti.
+    in property <string> calling;
+    // Fade only, for people who asked for less motion.
+    in property <bool> calm;
+    // Where the tray icon is in this window; the robot hangs from there, or stands on it.
+    in property <length> tray-x;
+    in property <length> tray-y;
+    in property <bool> tray-below;
+    in property <[Piece]> pieces;
+    // Seconds since the burst.
+    in-out property <float> time;
+    animate time { duration: 3600ms; }
+    default-font-family: Theme.font;
+    title: "CAMP effect";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    for piece in root.pieces: Rectangle {
+        // Thrown up from both lower corners; air slows them, then they fall.
+        property <float> travel: 1 - Math.pow(0.18, root.time);
+        x: (piece.left ? travel * piece.vx : 1 - travel * piece.vx) * root.width;
+        y: (1.02 - travel * piece.vy + 0.105 * root.time * root.time) * root.height;
+        width: piece.size;
+        height: piece.size * (0.25 + 0.4 * abs(Math.sin(root.time * piece.spin * 1rad)));
+        border-radius: 1px;
+        background: piece.tint;
+        opacity: clamp((3.6 - root.time) * 1.6, 0, 1);
+        transform-rotation: root.time * piece.spin * 50deg;
+    }
+    if root.calling != "": Rectangle {
+        // Springs in, shakes twice, and fades.
+        property <float> spring: root.calm ? 1 : 1 - Math.pow(0.004, root.time) * Math.cos(root.time * 14rad);
+        property <float> shake: !root.calm && root.time > 0.9 && root.time < 1.9 ? Math.sin((root.time - 0.9) * 25.13rad) * (1.9 - root.time) : 0;
+        opacity: clamp((3.2 - root.time) * 2, 0, 1) * clamp(root.time * 8, 0, 1);
+        // Kept on screen when the icon sits near its edge.
+        property <length> middle: clamp(root.tray-x, 80px, root.width - 80px);
+        property <length> top: root.tray-below ? root.tray-y - 192px : root.tray-y + 18px;
+        Rectangle {
+            x: parent.middle - 66px;
+            y: parent.top;
+            width: 132px;
+            height: 132px;
+            transform-origin: { x: 66px, y: root.tray-below ? 132px : 0px };
+            transform-scale: max(0.01, parent.spring);
+            transform-rotation: parent.shake * 14deg;
+            Rectangle {
+                // The picture has its own rounded card; this is its shadow.
+                border-radius: 25px;
+                background: #1d1d20;
+                drop-shadow-blur: 24px;
+                drop-shadow-color: #00000066;
+            }
+            Image { width: 100%; height: 100%; source: @image-url("../../../assets/robots/alert.png"); }
+        }
+        Rectangle {
+            x: clamp(parent.middle - self.width / 2, 12px, root.width - self.width - 12px);
+            y: parent.top + 142px;
+            width: min(caption.preferred-width + 32px, root.width - 24px);
+            height: 36px;
+            border-radius: 18px;
+            background: #1d1d20ee;
+            caption := Label { width: parent.width - 32px; horizontal-alignment: center; overflow: elide; text: root.calling; font-size: 14px; font-weight: 600; color: white; }
+        }
+    }
+}
+
+export component Tray inherits SystemTrayIcon {
+    in property <image> for-dark;
+    in property <image> for-light;
+    in property <string> percent;
+    in property <string> summary;
+    in property <bool> has-menu;
+    callback open();
+    callback refresh();
+    callback quit();
+    icon: Palette.color-scheme == ColorScheme.dark ? for-dark : for-light;
+    title: percent;
+    tooltip: "CAMP: " + summary;
+    clicked => { root.open(); }
+    // On macOS a menu would replace the left click.
+    if root.has-menu: Menu {
+        MenuItem { title: "Open CAMP"; activated => { root.open(); } }
+        MenuItem { title: "Refresh"; activated => { root.refresh(); } }
+        MenuSeparator { }
+        MenuItem { title: "Quit"; activated => { root.quit(); } }
+    }
+}
