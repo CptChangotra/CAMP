@@ -10,6 +10,7 @@
   <meta name="color-scheme" content="dark">
   <link rel="canonical" href="https://cptchangotra.github.io/CAMP/">
   <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="preload" as="image" type="image/webp" imagesrcset="assets/hero-900.webp 900w, assets/hero-1800.webp 1800w" imagesizes="(min-width: 960px) 60vw, 100vw">
   <link rel="stylesheet" href="style.css">
@@ -121,8 +122,8 @@ brew install --cask cptchangotra/tap/camp</code></pre><button type="button" clas
 
     <section id="cli" aria-labelledby="cli-title">
       <h2 id="cli-title">Your Agents CAMP<br>in the Terminal</h2>
-      <p class="lead"><code>camp</code> comes with the app. Its robot shows how your agents are doing. Try its moods, and see resets as time left or as a clock time. Your choice applies in the app too.</p>
-      <div class="moods" role="group" aria-label="Robot mood"><button type="button" data-mood="working" aria-pressed="true">working</button><button type="button" data-mood="needs" aria-pressed="false">needs you</button><button type="button" data-mood="quiet" aria-pressed="false">all quiet</button></div>
+      <p class="lead"><code>camp</code> comes with the app. Its robot shows how your agents are doing, and looks happy when one is done. Try its moods, and see resets as time left or as a clock time. Your choice applies in the app too.</p>
+      <div class="moods" role="group" aria-label="Robot mood"><button type="button" data-mood="working" aria-pressed="true">working</button><button type="button" data-mood="needs" aria-pressed="false">needs you</button><button type="button" data-mood="done" aria-pressed="false">done</button><button type="button" data-mood="quiet" aria-pressed="false">all quiet</button></div>
       <div class="moods" role="group" aria-label="How resets are shown"><button type="button" data-resets="in" aria-pressed="false">resets in</button><button type="button" data-resets="at" aria-pressed="true">resets at</button></div>
       <div class="code term-code camp-term">
         <p class="bar" aria-hidden="true"><i></i><i></i><i></i><span>zsh</span></p>
@@ -161,8 +162,8 @@ camp doctor            # what was found, and what is wrong</code></pre>
 
     <section id="sounds" aria-labelledby="sounds-title">
       <h2 id="sounds-title">Go on. Press one.</h2>
-      <p class="lead">Nine sounds, made for CAMP and free of copyright. Nudge, Dusk and Sunrise are the defaults.</p>
-      <ul class="pads"><li><button type="button" data-sound="nudge">Nudge<span>an agent needs you</span></button></li><li><button type="button" data-sound="dusk">Dusk<span>a limit is close</span></button></li><li><button type="button" data-sound="sunrise">Sunrise<span>a limit reset</span></button></li><li><button type="button" data-sound="chime">Chime</button></li><li><button type="button" data-sound="doorbell">Doorbell</button></li><li><button type="button" data-sound="gong">Gong</button></li><li><button type="button" data-sound="knock">Knock</button></li><li><button type="button" data-sound="sparkle">Sparkle</button></li><li><button type="button" data-sound="alert">Alert</button></li></ul>
+      <p class="lead">Nine sounds, made for CAMP and free of copyright. Nudge, Dusk, Sunrise and Chime are the defaults.</p>
+      <ul class="pads"><li><button type="button" data-sound="nudge">Nudge<span>an agent needs you</span></button></li><li><button type="button" data-sound="dusk">Dusk<span>a limit is close</span></button></li><li><button type="button" data-sound="sunrise">Sunrise<span>a limit reset</span></button></li><li><button type="button" data-sound="chime">Chime<span>an agent is done</span></button></li><li><button type="button" data-sound="doorbell">Doorbell</button></li><li><button type="button" data-sound="gong">Gong</button></li><li><button type="button" data-sound="knock">Knock</button></li><li><button type="button" data-sound="sparkle">Sparkle</button></li><li><button type="button" data-sound="alert">Alert</button></li></ul>
     </section>
 
     <section id="who" aria-labelledby="who-title">

@@ -3,14 +3,14 @@ resolver = "3"
 members = ["crates/camp-core", "crates/camp-cli", "crates/camp-app"]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 license = "GPL-3.0-only"
 rust-version = "1.95"
 
 [workspace.metadata]
 # Counts releases of the same version. scripts/release.sh sets it.
-build = 3
+build = 1
 
 [workspace.dependencies]
 camp-core = { path = "crates/camp-core" }

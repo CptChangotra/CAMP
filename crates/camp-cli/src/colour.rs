@@ -1,4 +1,4 @@
-//! The robot's colour. It goes on after the layout is done, so widths stay true.
+//! The colour of the robot and of a tick. It goes on after the layout is done, so widths stay true.
 
 use std::io::IsTerminal;
 
@@ -18,6 +18,11 @@ pub fn wanted() -> bool {
 
 fn paint(text: &str, code: &str) -> String {
     format!("\x1b[{code}m{text}\x1b[0m")
+}
+
+/// Colour the tick of each finished session.
+pub fn ticks(table: &str) -> String {
+    table.replace("\n| ✓ ", &format!("\n| {} ", paint("✓", GREEN)))
 }
 
 /// Colour the robot, whose lines end lines of `text`, in order.

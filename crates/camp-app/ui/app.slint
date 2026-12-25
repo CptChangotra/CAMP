@@ -181,7 +181,7 @@ component Provider inherits VerticalLayout {
 
 component SessionLine inherits Pressable {
     in property <SessionRow> item;
-    label: "Go to " + item.project + ", " + item.status;
+    label: "Go to " + item.project + ", " + (item.state == 3 ? "done" : item.status);
     height: 38px;
     HorizontalLayout {
     padding-left: 8px;
@@ -195,7 +195,7 @@ component SessionLine inherits Pressable {
             border-radius: 4px;
             background: item.state == 0 ? Theme.warn-fill : item.state == 1 ? Theme.good : transparent;
             border-width: item.state > 1 ? 1.5px : 0px;
-            border-color: Theme.quiet;
+            border-color: item.state == 3 ? Theme.good : Theme.quiet;
         }
     }
     VerticalLayout {
@@ -206,8 +206,9 @@ component SessionLine inherits Pressable {
     }
     VerticalLayout {
         alignment: center;
-        Label { horizontal-alignment: right; text: item.status; font-size: 12px; font-weight: item.state == 0 ? 600 : 400; color: item.state == 0 ? Theme.warn : Theme.quiet; }
-        Label { horizontal-alignment: right; text: item.when; font-size: 11px; color: Theme.quiet; }
+        Label { horizontal-alignment: right; text: item.status; font-size: item.state == 3 ? 15px : 12px; font-weight: item.state == 0 || item.state == 3 ? 600 : 400; color: item.state == 0 ? Theme.warn : item.state == 3 ? Theme.good : Theme.quiet; }
+        // A tick says enough, without a time.
+        if item.state != 3: Label { horizontal-alignment: right; text: item.when; font-size: 11px; color: Theme.quiet; }
     }
     }
 }
@@ -316,6 +317,7 @@ export component Popover inherits Window {
     in property <bool> notify-resets;
     in property <bool> notify-gifts;
     in property <bool> notify-needs-you;
+    in property <bool> notify-done;
     in property <string> menu-bar;
     in property <bool> has-gauge;
     in property <bool> show-percent;
@@ -323,6 +325,7 @@ export component Popover inherits Window {
     in property <string> limit-sound;
     in property <string> reset-sound;
     in property <string> needs-you-sound;
+    in property <string> done-sound;
     in property <bool> confetti;
     in property <bool> exclamation;
     in property <bool> launch-at-login;
@@ -525,12 +528,14 @@ export component Popover inherits Window {
                     Switch { label: "A limit I was close to resets"; on: root.notify-resets; clicked => { root.toggle("resets"); } }
                     Switch { label: "I get a free or early reset"; on: root.notify-gifts; clicked => { root.toggle("gifts"); } }
                     Switch { label: "An agent is waiting for me"; on: root.notify-needs-you; clicked => { root.toggle("needs-you"); } }
+                    Switch { label: "An agent is done"; on: root.notify-done; clicked => { root.toggle("done"); } }
                     Rectangle { height: 6px; }
                     Divider { }
                     Heading { height: 30px; text: "Alerts"; }
                     Chooser { label: "Sound for a limit"; value: root.limit-sound; step(by) => { root.step-sound("limit", by); } }
                     Chooser { label: "Sound for a reset"; value: root.reset-sound; step(by) => { root.step-sound("reset", by); } }
                     Chooser { label: "Sound when an agent needs me"; value: root.needs-you-sound; step(by) => { root.step-sound("needs-you", by); } }
+                    Chooser { label: "Sound when an agent is done"; value: root.done-sound; step(by) => { root.step-sound("done", by); } }
                     Switch { label: "Robot when an agent needs me"; on: root.exclamation; clicked => { root.toggle("exclamation"); } }
                     Switch { label: "Confetti on a reset"; on: root.confetti; clicked => { root.toggle("confetti"); } }
                     Rectangle { height: 6px; }

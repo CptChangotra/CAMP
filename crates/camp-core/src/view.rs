@@ -74,6 +74,7 @@ pub fn state(session: &Session) -> &'static str {
     match session.state {
         SessionState::NeedsYou => "needs you",
         SessionState::Working => "working",
+        SessionState::Done => "✓",
         SessionState::Idle => "idle",
         SessionState::Unknown => "recent",
         SessionState::Ended => "ended",

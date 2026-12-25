@@ -192,11 +192,11 @@ fn run(cli: Cli) -> Result<()> {
                 let value = serde_json::json!({"schemaVersion": camp_core::record::SCHEMA_VERSION, "sessions": snapshot.sessions});
                 writeln!(out, "{}", serde_json::to_string_pretty(&value)?)?;
             } else {
-                write!(
-                    out,
-                    "{}",
-                    sessions_table(&snapshot.sessions, all, Screen::find())
-                )?;
+                let mut table = sessions_table(&snapshot.sessions, all, Screen::find());
+                if colour::wanted() {
+                    table = colour::ticks(&table);
+                }
+                write!(out, "{table}")?;
             }
         }
         Some(Cmd::Watch) => {
@@ -453,7 +453,10 @@ fn draw_sessions(sessions: &[&Session], task: usize, extras: usize) -> String {
                 table::shorten(s.project.as_deref().unwrap_or_default(), project),
                 providers::name(&s.harness).to_owned(),
                 table::shorten(&text, task),
-                view::ago(s.last_activity, now),
+                match s.state {
+                    SessionState::Done => String::new(),
+                    _ => view::ago(s.last_activity, now),
+                },
             ]
         })
         .collect();
@@ -502,6 +505,9 @@ fn overview(snapshot: &Snapshot, config: &Config, screen: Option<Screen>, colour
     if colour && screen.is_some() {
         sessions = paint_robot(&sessions, &snapshot.sessions);
     }
+    if colour {
+        sessions = colour::ticks(&sessions);
+    }
     format!(
         "{}\n{limits}{notes}\n{sessions}",
         view::summary(&snapshot.sessions)
@@ -513,7 +519,7 @@ fn paint_robot(text: &str, sessions: &[Session]) -> String {
     let any = |state| sessions.iter().any(|s| s.state == state);
     let code = if any(SessionState::NeedsYou) {
         colour::ORANGE
-    } else if any(SessionState::Working) {
+    } else if any(SessionState::Working) || any(SessionState::Done) {
         colour::GREEN
     } else {
         colour::DIM
@@ -556,8 +562,8 @@ fn watch(store: Store) -> Result<()> {
             schedule.checked(id, &store, Utc::now());
         }
         let now = Utc::now();
-        let snapshot = watcher.snapshot(&config, now, false);
-        for alert in watcher.alerts(&snapshot, &config, now) {
+        let mut snapshot = watcher.snapshot(&config, now, false);
+        for alert in watcher.alerts(&mut snapshot, &config, now) {
             println!(
                 "{}  {}. {}",
                 chrono::Local::now().format("%H:%M"),

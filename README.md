@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  See and get <strong>notified</strong> when an agent is waiting, a limit is running out or your quota is back.<br />
+  See and get <strong>notified</strong> when an agent is waiting or done, a limit is running out or your quota is back.<br />
   Claude, Codex, Copilot, OpenCode and Antigravity, side by side.<br />
   Live in the <strong>terminal</strong>? There's a CLI: <code>camp</code>.<br />
   Fully <strong>native</strong>. Built in <strong>Rust</strong>. It comes with a robot.
@@ -36,7 +36,7 @@
 
 Every coding agent has its own limits, its own reset times and its own command to check them. And when one stops to ask you something, it waits quietly in a tab you aren't looking at.
 
-**CAMP** puts all of it in one place, and speaks up when something needs you:
+**CAMP** puts all of it in one place, and speaks up when something needs you, or is done:
 
 ```
      o   !
@@ -121,8 +121,8 @@ The installers for all three systems are in [`scripts/install`](scripts/install)
 ## Features
 
 - **Limits:** session, weekly and monthly usage for Claude, Codex, Copilot, OpenCode Go and Antigravity, with the time until each resets.
-- **Live sessions:** the agents that are working, with the ones waiting for you first. Click one to jump to its window.
-- **Alerts:** when a limit is close, used up or reset, when you get a free reset, and when an agent needs you. Each kind has its own sound, or none.
+- **Live sessions:** the agents that are working, with the ones waiting for you first. Click one to jump to its window. A finished one gets a ✓ for 10 minutes.
+- **Alerts:** when a limit is close, used up or reset, when you get a free reset, when an agent needs you, and when it finishes work that took 30 seconds or more. Each kind has its own sound, or none: Chime says an agent is done.
 - **Menu bar:** the closest limit, one provider's, your weekly average, or just the robot, with or without the percentage.
 - **Make it yours:** drag providers into order, pick light or dark, and see resets as time left or time of day.
 - **Official sources only:** CAMP never touches your sign-in tokens or browser cookies. [See where the numbers come from](#where-the-numbers-come-from).

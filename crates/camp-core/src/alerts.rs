@@ -10,6 +10,10 @@ use std::collections::BTreeMap;
 const EARLY_DROP: f64 = 0.10;
 /// Shown as 100%, and always worth telling, whatever the caps are.
 const USED_UP: f64 = 0.995;
+/// Shorter work than this finishes while you are still looking.
+const WORTH_TELLING: Duration = Duration::seconds(30);
+/// How long a finished session keeps its tick.
+const TICK: Duration = Duration::minutes(10);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -19,6 +23,8 @@ pub enum Kind {
     Reset,
     /// An agent waits for the user.
     NeedsYou,
+    /// An agent finished its work.
+    Done,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -34,6 +40,15 @@ pub struct AlertState {
     windows: BTreeMap<String, Window>,
     credits: BTreeMap<String, Credits>,
     waiting: BTreeMap<String, Waiting>,
+    working: BTreeMap<String, Working>,
+    finished: BTreeMap<String, DateTime<Utc>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Working {
+    since: DateTime<Utc>,
+    /// It asked for the user since, who therefore knows how it went.
+    asked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -219,7 +234,7 @@ impl AlertState {
         config: &Config,
         now: DateTime<Utc>,
     ) -> Vec<Alert> {
-        let mut alerts = Vec::new();
+        let mut alerts = self.done(sessions, config, now);
         self.waiting.retain(|id, _| {
             sessions
                 .iter()
@@ -251,6 +266,70 @@ impl AlertState {
             }
         }
         alerts
+    }
+}
+
+impl AlertState {
+    /// Done is the step from working to idle; idle alone says nothing.
+    fn done(&mut self, sessions: &[Session], config: &Config, now: DateTime<Utc>) -> Vec<Alert> {
+        let mut alerts = Vec::new();
+        self.finished.retain(|_, at| now - *at < TICK);
+        self.working
+            .retain(|id, _| sessions.iter().any(|s| s.id == *id));
+        for session in sessions {
+            let id = &session.id;
+            match session.state {
+                SessionState::Working => {
+                    self.finished.remove(id);
+                    let working = self.working.entry(id.clone()).or_insert(Working {
+                        since: now,
+                        asked: false,
+                    });
+                    working.asked = false;
+                }
+                SessionState::NeedsYou => {
+                    self.finished.remove(id);
+                    if let Some(working) = self.working.get_mut(id) {
+                        working.asked = true;
+                    }
+                }
+                SessionState::Idle | SessionState::Done => {
+                    let Some(working) = self.working.remove(id) else {
+                        continue;
+                    };
+                    if working.asked || now - working.since < WORTH_TELLING {
+                        continue;
+                    }
+                    self.finished.insert(id.clone(), now);
+                    if config.notify_done {
+                        let project = session.project.as_deref().unwrap_or("An agent");
+                        alerts.push(Alert {
+                            kind: Kind::Done,
+                            title: format!("✓ {project}"),
+                            body: format!("{} finished.", crate::providers::name(&session.harness)),
+                        });
+                    }
+                }
+                SessionState::Unknown | SessionState::Ended => {
+                    self.working.remove(id);
+                }
+            }
+        }
+        alerts
+    }
+
+    /// Give recently finished sessions their tick.
+    pub fn mark_done(&self, sessions: &mut [Session], now: DateTime<Utc>) {
+        for session in sessions {
+            if session.state == SessionState::Idle
+                && self
+                    .finished
+                    .get(&session.id)
+                    .is_some_and(|at| now - *at < TICK)
+            {
+                session.state = SessionState::Done;
+            }
+        }
     }
 }
 
@@ -404,5 +483,49 @@ mod tests {
                 .sessions(std::slice::from_ref(&ask), &s.config, at(60))
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn done_is_the_step_from_working_to_idle() {
+        let config = Config::default();
+        let start = Utc::now();
+        let at = |secs| start + Duration::seconds(secs);
+        let session = |state| Session {
+            id: "a".into(),
+            harness: "claude".into(),
+            title: None,
+            project: Some("api".into()),
+            state,
+            waiting_for: None,
+            last_activity: None,
+            cwd: None,
+            pid: None,
+        };
+        let see = |state: &mut AlertState, s, secs| {
+            // Restarting must not repeat anything.
+            *state = serde_json::from_str(&serde_json::to_string(state).unwrap()).unwrap();
+            let alerts = state.sessions(&[session(s)], &config, at(secs));
+            alerts.into_iter().map(|a| a.title).collect::<Vec<_>>()
+        };
+        use SessionState::{Done, Idle, NeedsYou, Unknown, Working};
+
+        let mut state = AlertState::default();
+        assert!(see(&mut state, Idle, 0).is_empty(), "never seen working");
+        see(&mut state, Working, 10);
+        assert_eq!(see(&mut state, Idle, 50), ["✓ api"]);
+        assert!(see(&mut state, Idle, 60).is_empty());
+        let mut seen = [session(Idle)];
+        state.mark_done(&mut seen, at(60));
+        assert_eq!(seen[0].state, Done);
+        let mut later = [session(Idle)];
+        state.mark_done(&mut later, at(50) + TICK);
+        assert_eq!(later[0].state, Idle);
+
+        for (between, secs) in [(Working, 5), (NeedsYou, 100), (Unknown, 100)] {
+            let mut state = AlertState::default();
+            see(&mut state, Working, 0);
+            see(&mut state, between, 1);
+            assert!(see(&mut state, Idle, secs).is_empty(), "{between:?}");
+        }
     }
 }

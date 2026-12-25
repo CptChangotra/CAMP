@@ -176,7 +176,7 @@ nav a.button:hover { background: #0077ed; }
 .robot { text-align: center; }
 .robot pre { display: inline-block; text-align: left; white-space: pre; font-size: clamp(18px, 1.9vw, 28px); line-height: 1.2; }
 .robot p { margin-top: 16px; font: 600 17px var(--sans); }
-.robot[data-mood="working"] { color: #30d158; }
+.robot[data-mood="working"], .robot[data-mood="done"] { color: #30d158; }
 .robot[data-mood="needs"] { color: #ff9f0a; }
 .robot[data-mood="quiet"] { color: var(--dim); }
 .term { margin-top: 24px; text-align: center; }

@@ -154,7 +154,9 @@ fn parse_hook(harness: &str, input: &Value, now: DateTime<Utc>) -> Option<HookSe
         (_, "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" | "PreInvocation") => {
             (Working, None)
         }
-        (_, "SessionStart" | "Stop" | "Interrupt") => (Idle, None),
+        (_, "SessionStart" | "Stop") => (Idle, None),
+        // Cut short, so not done either.
+        (_, "Interrupt") => (SessionState::Unknown, None),
         (_, "SessionEnd") => (Ended, None),
         _ => return None,
     };

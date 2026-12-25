@@ -69,7 +69,10 @@ pub struct ProviderRecord {
 impl Session {
     /// Working, or waiting for the user.
     pub fn is_active(&self) -> bool {
-        matches!(self.state, SessionState::Working | SessionState::NeedsYou)
+        matches!(
+            self.state,
+            SessionState::Working | SessionState::NeedsYou | SessionState::Done
+        )
     }
 }
 
@@ -133,6 +136,8 @@ impl ProviderRecord {
 pub enum SessionState {
     NeedsYou,
     Working,
+    /// Idle, having just finished some work.
+    Done,
     Idle,
     Unknown,
     Ended,

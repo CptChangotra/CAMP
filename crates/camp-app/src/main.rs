@@ -198,13 +198,14 @@ fn test_alerts() {
             "Claude weekly limit reset",
             "You have your full quota back.",
         ),
+        (Kind::Done, "✓ api-server", "Codex finished."),
     ];
     for (kind, title, body) in alerts {
         std::thread::sleep(Duration::from_secs(2));
         let effect = match kind {
             Kind::Reset => Some(Effect::Confetti),
             Kind::NeedsYou => Some(Effect::Exclamation(title.into())),
-            Kind::Limit => None,
+            Kind::Limit | Kind::Done => None,
         };
         if let Some(effect) = effect {
             let _ = slint::invoke_from_event_loop(move || overlay::play(effect, || {}));
@@ -296,8 +297,8 @@ fn watch_loop(
             .collect();
         let connections = connections(&found, &config);
         *shared.found.lock().unwrap() = found;
-        let snapshot = watcher.snapshot(&config, now, visible);
-        for alert in watcher.alerts(&snapshot, &config, now) {
+        let mut snapshot = watcher.snapshot(&config, now, visible);
+        for alert in watcher.alerts(&mut snapshot, &config, now) {
             let effect = match alert.kind {
                 Kind::Reset if wants_confetti(&config) => Some(Effect::Confetti),
                 Kind::NeedsYou if config.exclamation => {
@@ -413,6 +414,7 @@ fn show_snapshot(popover: &Popover, tray: &Tray, snapshot: &Snapshot, config: &C
             state: match s.state {
                 SessionState::NeedsYou => 0,
                 SessionState::Working => 1,
+                SessionState::Done => 3,
                 _ => 2,
             },
             when: view::ago(s.last_activity, now).into(),
@@ -481,9 +483,11 @@ fn show_config(popover: &Popover, config: &Config) {
     popover.set_notify_resets(config.notify_resets);
     popover.set_notify_gifts(config.notify_gifts);
     popover.set_notify_needs_you(config.notify_needs_you);
+    popover.set_notify_done(config.notify_done);
     let name = |id| sound::find(id).map_or("None", |s| s.name).into();
     popover.set_limit_sound(name(&config.limit_sound));
     popover.set_reset_sound(name(&config.reset_sound));
+    popover.set_done_sound(name(&config.done_sound));
     popover.set_resets_at(config.resets == Resets::At);
     popover.set_has_gauge(config.menu_bar != "icon");
     popover.set_show_percent(config.menu_bar_percent);
@@ -819,6 +823,7 @@ fn connect_settings(popover: &Popover, shared: &Arc<Shared>, wake: &Sender<()>) 
                 match which {
                     "limit" => &mut config.limit_sound,
                     "reset" => &mut config.reset_sound,
+                    "done" => &mut config.done_sound,
                     _ => &mut config.needs_you_sound,
                 }
             }
@@ -841,6 +846,7 @@ fn connect_settings(popover: &Popover, shared: &Arc<Shared>, wake: &Sender<()>) 
                     "caps" => &mut c.notify_caps,
                     "resets" => &mut c.notify_resets,
                     "gifts" => &mut c.notify_gifts,
+                    "done" => &mut c.notify_done,
                     "exclamation" => &mut c.exclamation,
                     "percent" => &mut c.menu_bar_percent,
                     _ => &mut c.notify_needs_you,

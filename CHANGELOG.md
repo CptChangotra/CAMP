@@ -2,6 +2,15 @@
 
 All notable changes to **CAMP** are documented in this file.
 
+## [0.2.0] - 25-12-2026
+
+### New
+- **Know when it's done**: A happy robot, a notification and a sound when an agent finishes work that took 30 seconds or more. Chime is its sound; pick another or turn it off in Settings.
+- **A green ✓** beside the finished session for 10 minutes, in the menu bar window and in `camp`.
+
+### Changed
+- A Codex reply you interrupt shows as "recent" rather than "idle".
+
 ## [0.1.1] - 25-12-2026 (Build 3)
 
 ### New

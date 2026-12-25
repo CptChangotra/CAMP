@@ -346,11 +346,11 @@ pub fn ask_permission() {
     }
 }
 
-/// The robot shown in a notification: excited about a reset, sad about a
+/// The robot shown in a notification: excited about a reset or finished work, sad about a
 /// limit, alarmed when an agent waits.
 fn robot(kind: Kind) -> Option<std::path::PathBuf> {
     let name = match kind {
-        Kind::Reset => "excited.png",
+        Kind::Reset | Kind::Done => "excited.png",
         Kind::Limit => "sad.png",
         Kind::NeedsYou => "alert.png",
     };
@@ -368,7 +368,7 @@ fn robot(kind: Kind) -> Option<std::path::PathBuf> {
     #[cfg(not(target_os = "macos"))]
     {
         let png: &[u8] = match kind {
-            Kind::Reset => include_bytes!("../../../assets/robots/excited.png"),
+            Kind::Reset | Kind::Done => include_bytes!("../../../assets/robots/excited.png"),
             Kind::Limit => include_bytes!("../../../assets/robots/sad.png"),
             Kind::NeedsYou => include_bytes!("../../../assets/robots/alert.png"),
         };
@@ -387,6 +387,7 @@ pub fn notify(alert: Alert, config: &Config) {
         Kind::Limit => &config.limit_sound,
         Kind::Reset => &config.reset_sound,
         Kind::NeedsYou => &config.needs_you_sound,
+        Kind::Done => &config.done_sound,
     };
     let sound = crate::sound::find(sound);
     let Alert { kind, title, body } = alert;

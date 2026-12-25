@@ -33,10 +33,12 @@ pub struct Config {
     pub notify_resets: bool,
     pub notify_gifts: bool,
     pub notify_needs_you: bool,
+    pub notify_done: bool,
     /// Sound names from the app's list, or `none`.
     pub limit_sound: String,
     pub reset_sound: String,
     pub needs_you_sound: String,
+    pub done_sound: String,
     /// Confetti over the screen on a reset, a robot by the tray when an agent waits.
     /// Unset, confetti plays unless the system asks for less motion or is Windows.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -71,9 +73,11 @@ impl Default for Config {
             notify_resets: true,
             notify_gifts: true,
             notify_needs_you: true,
+            notify_done: true,
             limit_sound: "dusk".into(),
             reset_sound: "sunrise".into(),
             needs_you_sound: "nudge".into(),
+            done_sound: "chime".into(),
             confetti: None,
             exclamation: true,
             quiet_hours: None,

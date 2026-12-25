@@ -306,6 +306,11 @@ const FACES = {
  [| O O |]
   |  o  |
   '-----'`, "BOSS! I NEED YOU!"],
+  done: [String.raw`     o
+  .--+--.
+ [| ^ ^ |]
+  |  u  |
+  '-----'`, "✓"],
   quiet: [String.raw`     o  zZ
   .--+--.
  [| - - |]
@@ -319,7 +324,7 @@ for (const button of moods) {
     robot.dataset.mood = mood;
     robot.querySelector("pre").textContent = face;
     robot.querySelector("p").textContent = words;
-    status.textContent = words;
+    status.textContent = mood === "done" ? "Done" : words;
     for (const other of moods) other.setAttribute("aria-pressed", other === button);
   });
 }

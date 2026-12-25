@@ -156,6 +156,7 @@ impl Watcher {
             sessions.extend(sessions::hooked(&self.store, id, known, now));
         }
         drop(history);
+        self.alerts.mark_done(&mut sessions, now);
         sessions::sort(&mut sessions);
         Snapshot { records, sessions }
     }
@@ -186,7 +187,7 @@ impl Watcher {
 
     pub fn alerts(
         &mut self,
-        snapshot: &Snapshot,
+        snapshot: &mut Snapshot,
         config: &Config,
         now: DateTime<Utc>,
     ) -> Vec<Alert> {
@@ -197,6 +198,8 @@ impl Watcher {
             .flat_map(|r| self.alerts.limits(r, config, now))
             .collect();
         alerts.extend(self.alerts.sessions(&snapshot.sessions, config, now));
+        self.alerts.mark_done(&mut snapshot.sessions, now);
+        sessions::sort(&mut snapshot.sessions);
         // Saved before anything is shown, so a crash cannot cause a repeat.
         if self.alerts != before {
             let _ = write_json(&self.store.path(ALERT_STATE), &self.alerts);

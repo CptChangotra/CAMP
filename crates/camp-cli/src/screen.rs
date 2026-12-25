@@ -39,6 +39,8 @@ pub fn robot(sessions: &[Session], speaks: bool) -> Vec<String> {
             include_str!("../../../assets/robots/working.txt"),
             "Working...",
         )
+    } else if any(SessionState::Done) {
+        (include_str!("../../../assets/robots/happy.txt"), "✓")
     } else {
         (
             include_str!("../../../assets/robots/asleep.txt"),
