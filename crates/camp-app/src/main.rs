@@ -592,6 +592,14 @@ fn connect_window(
                 popover.set_page(0);
                 popover.set_error("".into());
                 closed_at.set(Some(Instant::now()));
+                // A click in another app is still on its way when focus leaves,
+                // and the popover may be open again by then.
+                let shared = shared.clone();
+                slint::Timer::single_shot(Duration::from_millis(100), move || {
+                    if !shared.visible.load(Relaxed) {
+                        platform::give_back();
+                    }
+                });
             }
         }
     });
