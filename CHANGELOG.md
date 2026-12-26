@@ -2,7 +2,7 @@
 
 All notable changes to **CAMP** are documented in this file.
 
-## [Unreleased]
+## [0.3.0] - 26-12-2026 (Build 3)
 
 ### Fixed
 - **Closing CAMP on a Mac gives the keyboard back** to the app you were using, which no longer stays greyed out.
