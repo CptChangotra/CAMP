@@ -81,8 +81,18 @@ mod imp {
     use super::*;
     use objc2::MainThreadMarker;
     use objc2::rc::Retained;
-    use objc2_app_kit::{NSApplication, NSEvent, NSScreen, NSWindowCollectionBehavior};
+    use objc2_app_kit::{
+        NSApplication, NSApplicationActivationOptions, NSEvent, NSRunningApplication, NSScreen,
+        NSWindowCollectionBehavior, NSWorkspace,
+    };
     use slint::winit_030::winit::dpi::LogicalPosition;
+    use std::cell::RefCell;
+
+    thread_local! {
+        /// The app that had the keyboard before the popover took it.
+        static BEFORE: RefCell<Option<Retained<NSRunningApplication>>> =
+            const { RefCell::new(None) };
+    }
 
     fn on(screen: &NSScreen, x: f64, y: f64) -> bool {
         let f = screen.frame();
@@ -196,9 +206,30 @@ mod imp {
                 window.invalidateShadow();
             }
         }
+        // Not CAMP itself, which is in front when the popover is shown again.
+        if let Some(front) = NSWorkspace::sharedWorkspace()
+            .frontmostApplication()
+            .filter(|front| *front != NSRunningApplication::currentApplication())
+        {
+            BEFORE.set(Some(front));
+        }
         #[allow(deprecated)]
         app.activateIgnoringOtherApps(true);
         window.focus_window();
+    }
+
+    /// CAMP stays the active app after its window is gone, which leaves the one
+    /// in front looking unfocused. A click elsewhere has already moved on.
+    pub fn give_back() {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let before = BEFORE.take();
+        if let Some(before) = before
+            && NSApplication::sharedApplication(mtm).isActive()
+        {
+            before.activateWithOptions(NSApplicationActivationOptions::empty());
+        }
     }
 }
 
@@ -306,9 +337,12 @@ mod imp {
         }
         window.focus_window();
     }
+
+    /// These systems hand the keyboard back by themselves.
+    pub fn give_back() {}
 }
 
-pub use imp::{place, show, spot};
+pub use imp::{give_back, place, show, spot};
 
 #[cfg(target_os = "macos")]
 pub use imp::never_focus_effects;
