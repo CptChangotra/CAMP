@@ -46,6 +46,45 @@ pub fn claude_statusline(store: &Store, input: &Value, now: DateTime<Utc>) -> Re
     Ok(())
 }
 
+/// What `/usage` answered. It is the account's current number, so it replaces
+/// what any session sent, even with a lower one.
+pub fn claude_usage(store: &Store, limits: Vec<Limit>, now: DateTime<Utc>) -> Result<()> {
+    if limits.is_empty() {
+        return Ok(());
+    }
+    let path = store.inbox(CLAUDE_LIMITS);
+    let next = merge_usage(read_json(&path), limits, now);
+    write_json(&path, &next)
+}
+
+fn merge_usage(
+    previous: Option<ClaudeLimits>,
+    limits: Vec<Limit>,
+    now: DateTime<Utc>,
+) -> ClaudeLimits {
+    let mut windows = previous.map(|p| p.windows).unwrap_or_default();
+    for limit in limits {
+        let old = windows.iter().position(|w| w.key == limit.key);
+        let kept = old.and_then(|i| windows[i].resets_at.filter(|at| *at > now));
+        let new = ClaudeWindow {
+            key: limit.key,
+            title: limit.title,
+            used: limit.used,
+            resets_at: limit.resets_at.or(kept),
+            session: "usage".into(),
+        };
+        match old {
+            Some(i) => windows[i] = new,
+            None => windows.push(new),
+        }
+    }
+    windows.sort_by_key(|w| w.key != "session");
+    ClaudeLimits {
+        received_at: now,
+        windows,
+    }
+}
+
 /// Every open session re-sends the numbers from its own last reply, so an idle
 /// one can report older usage than CAMP already has. Within one cycle, only the
 /// session behind the current number may lower it.
@@ -217,6 +256,21 @@ mod tests {
         let now = Utc::now();
         let reset = now.timestamp() + 3600;
         let a = merge_claude(None, &input("a", 60.0, reset), now);
+        // `/usage` replaces it, and no session may then lower that.
+        let limit = Limit {
+            key: "session".into(),
+            title: "Session".into(),
+            scope: None,
+            used: 0.5,
+            resets_at: None,
+        };
+        let asked = merge_usage(a.clone(), vec![limit], now);
+        assert_eq!(asked.windows[0].used, 0.5);
+        assert!(asked.windows[0].resets_at.is_some());
+        assert_eq!(
+            merge_claude(Some(asked), &input("a", 40.0, reset), now),
+            None
+        );
         assert_eq!(a.as_ref().unwrap().windows[0].used, 0.6);
         assert_eq!(merge_claude(a.clone(), &input("b", 40.0, reset), now), None);
         assert_eq!(

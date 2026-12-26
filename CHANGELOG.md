@@ -2,6 +2,11 @@
 
 All notable changes to **CAMP** are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **Claude's limits no longer fall behind** when you use Claude Code in VS Code or elsewhere outside a terminal. CAMP now asks Claude Code for them on its usual schedule and when you press refresh.
+
 ## [0.3.0] - 26-12-2026
 
 ### New

@@ -166,7 +166,7 @@ A plan with no limits, such as an API key login, is `ok` with an empty `limits`.
 |---|---|
 | LIM-1 | MUST show, per window: title, usage meter, exact percentage and time until reset. Data age MUST be reachable (tooltip or detail view). |
 | LIM-2 | MUST auto-detect providers in use. The user can disable each; disabled ones are not checked. |
-| LIM-3 | Scheduled checks run every **15 min**, or every **3 min** while any window is within 15 points below an unreached cap. Providers that push data (Claude) are not polled. |
+| LIM-3 | Scheduled checks run every **15 min**, or every **3 min** while any window is within 15 points below an unreached cap. Claude also pushes data, and is asked only once that is older than the interval. |
 | LIM-4 | Opening the popover MAY trigger a check, but an answer under 15 s old MUST be reused. A manual refresh always asks. |
 | LIM-5 | When a provider cannot be reached at all (DNS, connection, timeout), set `retrySoon` and retry after 30 s, then back off. An error reply is an answer: wait for the next scheduled check and honour `Retry-After`. |
 | LIM-6 | A failed check MUST keep the last good limits, marked stale with their age. After a 429, numbers under 15 min old still count as current. |
@@ -191,7 +191,7 @@ This is an engineering reading of the terms, not legal advice.
 
 | Provider | Source | Notes |
 |---|---|---|
-| **Claude** | [Status line](https://code.claude.com/docs/en/statusline) JSON: `rate_limits.five_hour` and `.seven_day`, each with `used_percentage` and `resets_at` | Pushed by Claude Code, so no polling. Present for Pro, Max and Ultra only after a session's first response, and either window can be missing. Model-scoped windows are not listed. |
+| **Claude** | [Status line](https://code.claude.com/docs/en/statusline) JSON: `rate_limits.five_hour` and `.seven_day`, each with `used_percentage` and `resets_at` | Pushed by Claude Code, but only from a terminal, so CAMP also runs [`claude -p "/usage"`](https://code.claude.com/docs/en/commands) ([non-interactive mode](https://code.claude.com/docs/en/headless)), which makes no model request. Its answer is text, so a failed read keeps the old numbers with their age. Checked 26-12-2026. The status line fields are present for Pro, Max and Ultra only after a session's first response, and either window can be missing. Model-scoped windows are not listed. |
 | **Codex** | [`codex app-server`](https://developers.openai.com/codex/app-server), `account/rateLimits/read` | Read every bucket in `rateLimitsByLimitId`. For reset credits, `rateLimitResetCredits.availableCount` is authoritative; `credits` gives expiry and can be `null`. MUST NOT call `account/rateLimitResetCredit/consume`. Always end the process. |
 | **Copilot** | [Copilot SDK](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/usage-and-billing) protocol, `account.getQuota` | Spoken to the installed `copilot` over stdio, so no bundled runtime. The CLI uses its own sign-in. |
 | **OpenCode** | [Go usage endpoint](https://opencode.ai/docs/go), `GET https://opencode.ai/inference/go/v1/usage` | Published for showing usage in your own client. The user enters their Go key in CAMP. Without a Go plan there are no limits. |

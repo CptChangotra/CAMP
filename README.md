@@ -197,7 +197,7 @@ Nothing leaves your computer except those requests. There are no accounts, analy
 
 ## Good to know
 
-- Claude's numbers update while you use Claude Code, so CAMP shows how old they are.
+- Claude's numbers update at once from a terminal, and otherwise at the next check or refresh, so CAMP shows how old they are.
 - Antigravity doesn't report when it waits for an approval, so that shows as working.
 - Clicking a session lands on the exact tab in Ghostty, iTerm2, Terminal and tmux. In other apps it brings the app forward. Most Wayland desktops don't allow switching windows; Hyprland and Sway do.
 - Confetti is off until you switch it on if you use Reduce Motion, and on Windows.
