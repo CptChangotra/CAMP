@@ -104,6 +104,43 @@ component Divider inherits Rectangle { height: 1px; background: Theme.line; }
 
 component Heading inherits Label { font-size: 11px; font-weight: 600; color: Theme.quiet; }
 
+// The heading of a settings section that opens and closes.
+component SectionHeader inherits HorizontalLayout {
+    in property <string> label;
+    in property <bool> open;
+    callback clicked();
+    // The highlight reaches past the text, which stays aligned.
+    padding-left: -8px;
+    padding-right: -8px;
+    Pressable {
+        label: root.label;
+        height: 34px;
+        accessible-expandable: true;
+        accessible-expanded: root.open;
+        accessible-action-expand => { root.clicked(); }
+        clicked => { root.clicked(); }
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            Heading { horizontal-stretch: 1; text: root.label; }
+            VerticalLayout {
+                alignment: center;
+                Path {
+                    width: 14px;
+                    height: 14px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    commands: root.open ? "M6 15 L12 9 L18 15" : "M6 9 L12 15 L18 9";
+                    stroke: Theme.quiet;
+                    stroke-width: 1.6px;
+                    stroke-line-cap: round;
+                    stroke-line-join: round;
+                }
+            }
+        }
+    }
+}
+
 component Meter inherits Rectangle {
     in property <LimitRow> item;
     height: 5px;
@@ -329,6 +366,12 @@ export component Popover inherits Window {
     in property <bool> confetti;
     in property <bool> exclamation;
     in property <bool> launch-at-login;
+    // Empty while this is the newest version.
+    in property <string> update-version;
+    // Whether CAMP can install it, or only point to the download.
+    in property <bool> update-installs;
+    in property <bool> updating;
+    in property <bool> auto-update;
     in property <bool> checking-key;
     in property <string> plan-title;
     in property <string> plan-summary;
@@ -336,6 +379,8 @@ export component Popover inherits Window {
     in property <string> plan-change;
     // 0 overview, 1 settings, 2 confirm a connection, 3 OpenCode key
     in-out property <int> page;
+    // The open settings section: 0 none, 1 notifications, 2 alerts, 3 connections.
+    in-out property <int> section: 1;
     out property <length> content-height: body.preferred-height;
 
     // Reordering providers: which one is held, where, and over which.
@@ -360,6 +405,7 @@ export component Popover inherits Window {
     callback set-cap(int, int);
     callback toggle(string);
     callback toggle-login();
+    callback install-update();
     callback save-key(string);
 
     title: "CAMP";
@@ -520,41 +566,60 @@ export component Popover inherits Window {
                     Segments { label: "Show resets"; choices: ["in 2h 10m", "at 14:30"]; chosen: root.resets-at ? 1 : 0; choose(i) => { root.set-resets-at(i == 1); } }
                     Rectangle { height: 10px; }
                     Divider { }
-                    Heading { height: 30px; text: "Notify me when"; }
+                    SectionHeader { label: "Notify me when"; open: root.section == 1; clicked => { root.section = self.open ? 0 : 1; } }
+                    if root.section == 1: VerticalLayout {
+                        padding-bottom: 6px;
+                        Switch { label: "A limit is getting close"; on: root.notify-caps; clicked => { root.toggle("caps"); } }
+                        if root.notify-caps: Stepper { label: "First warning"; value: root.first-cap; change(v) => { root.set-cap(0, v); } }
+                        if root.notify-caps: Stepper { label: "Last warning"; value: root.last-cap; change(v) => { root.set-cap(1, v); } }
+                        Switch { label: "A limit I was close to resets"; on: root.notify-resets; clicked => { root.toggle("resets"); } }
+                        Switch { label: "I get a free or early reset"; on: root.notify-gifts; clicked => { root.toggle("gifts"); } }
+                        Switch { label: "An agent is waiting for me"; on: root.notify-needs-you; clicked => { root.toggle("needs-you"); } }
+                        Switch { label: "An agent is done"; on: root.notify-done; clicked => { root.toggle("done"); } }
+                    }
                     if root.notifications-blocked: Label { text: "macOS is hiding CAMP's notifications. Allow them in System Settings, Notifications, CAMP."; font-size: 12px; color: Theme.warn; wrap: word-wrap; overflow: clip; }
-                    Switch { label: "A limit is getting close"; on: root.notify-caps; clicked => { root.toggle("caps"); } }
-                    if root.notify-caps: Stepper { label: "First warning"; value: root.first-cap; change(v) => { root.set-cap(0, v); } }
-                    if root.notify-caps: Stepper { label: "Last warning"; value: root.last-cap; change(v) => { root.set-cap(1, v); } }
-                    Switch { label: "A limit I was close to resets"; on: root.notify-resets; clicked => { root.toggle("resets"); } }
-                    Switch { label: "I get a free or early reset"; on: root.notify-gifts; clicked => { root.toggle("gifts"); } }
-                    Switch { label: "An agent is waiting for me"; on: root.notify-needs-you; clicked => { root.toggle("needs-you"); } }
-                    Switch { label: "An agent is done"; on: root.notify-done; clicked => { root.toggle("done"); } }
-                    Rectangle { height: 6px; }
                     Divider { }
-                    Heading { height: 30px; text: "Alerts"; }
-                    Chooser { label: "Sound for a limit"; value: root.limit-sound; step(by) => { root.step-sound("limit", by); } }
-                    Chooser { label: "Sound for a reset"; value: root.reset-sound; step(by) => { root.step-sound("reset", by); } }
-                    Chooser { label: "Sound when an agent needs me"; value: root.needs-you-sound; step(by) => { root.step-sound("needs-you", by); } }
-                    Chooser { label: "Sound when an agent is done"; value: root.done-sound; step(by) => { root.step-sound("done", by); } }
-                    Switch { label: "Robot when an agent needs me"; on: root.exclamation; clicked => { root.toggle("exclamation"); } }
-                    Switch { label: "Confetti on a reset"; on: root.confetti; clicked => { root.toggle("confetti"); } }
-                    Rectangle { height: 6px; }
+                    SectionHeader { label: "Alerts"; open: root.section == 2; clicked => { root.section = self.open ? 0 : 2; } }
+                    if root.section == 2: VerticalLayout {
+                        padding-bottom: 6px;
+                        Chooser { label: "Sound for a limit"; value: root.limit-sound; step(by) => { root.step-sound("limit", by); } }
+                        Chooser { label: "Sound for a reset"; value: root.reset-sound; step(by) => { root.step-sound("reset", by); } }
+                        Chooser { label: "Sound when an agent needs me"; value: root.needs-you-sound; step(by) => { root.step-sound("needs-you", by); } }
+                        Chooser { label: "Sound when an agent is done"; value: root.done-sound; step(by) => { root.step-sound("done", by); } }
+                        Switch { label: "Robot when an agent needs me"; on: root.exclamation; clicked => { root.toggle("exclamation"); } }
+                        Switch { label: "Confetti on a reset"; on: root.confetti; clicked => { root.toggle("confetti"); } }
+                    }
                     Divider { }
-                    Switch { height: 40px; label: "Open CAMP when I log in"; on: root.launch-at-login; clicked => { root.toggle-login(); } }
-                    Divider { }
-                    Heading { height: 30px; text: "Connections"; }
-                    for item in root.connections: HorizontalLayout {
-                        height: 32px;
-                        Label { text: item.name; horizontal-stretch: 1; }
-                        VerticalLayout {
-                            alignment: center;
-                            TextButton {
-                                label: item.connected ? "Disconnect" : "Connect";
-                                clicked => { if (item.connected) { root.disconnect(item.id); } else { root.preview-connection(item.id); } }
+                    SectionHeader { label: "Connections"; open: root.section == 3; clicked => { root.section = self.open ? 0 : 3; } }
+                    if root.section == 3: VerticalLayout {
+                        padding-bottom: 6px;
+                        for item in root.connections: HorizontalLayout {
+                            height: 32px;
+                            Label { text: item.name; horizontal-stretch: 1; }
+                            VerticalLayout {
+                                alignment: center;
+                                TextButton {
+                                    label: item.connected ? "Disconnect" : "Connect";
+                                    clicked => { if (item.connected) { root.disconnect(item.id); } else { root.preview-connection(item.id); } }
+                                }
                             }
                         }
                     }
-                    Rectangle { height: 8px; }
+                    Divider { }
+                    Switch { height: 40px; label: "Open CAMP when I log in"; on: root.launch-at-login; clicked => { root.toggle-login(); } }
+                    Switch { label: "Update automatically"; on: root.auto-update; clicked => { root.toggle("auto-update"); } }
+                    if root.update-version != "": HorizontalLayout {
+                        height: 34px;
+                        padding-top: 4px;
+                        padding-bottom: 4px;
+                        spacing: 8px;
+                        Label { text: "CAMP " + root.update-version + " is available"; color: Theme.good; horizontal-stretch: 1; }
+                        TextButton {
+                            primary: true;
+                            label: root.updating ? "Updating…" : root.update-installs ? "Update" : "Download";
+                            clicked => { if (!root.updating) { root.install-update(); } }
+                        }
+                    }
                     Divider { }
                     HorizontalLayout { padding-top: 10px; alignment: end; TextButton { label: "Quit CAMP"; clicked => { root.quit(); } } }
                 }

@@ -347,7 +347,7 @@ The app sends notifications. `camp watch` sends them when the app is not running
 | SEC-3 | A key the user gives CAMP MUST only go to its own provider, over HTTPS, without following redirects. |
 | SEC-4 | Secrets and conversation content MUST NOT appear in records, logs, errors or `camp doctor`. A session title is the only conversation-derived text CAMP shows. |
 | SEC-5 | Such a key MUST be stored in the OS keychain. |
-| SEC-6 | No telemetry. No network calls except to enabled providers. |
+| SEC-6 | No telemetry. No network calls except to enabled providers, and to GitHub for new releases unless `check_updates` is off. |
 
 ## 12. Quality bar
 

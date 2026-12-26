@@ -46,8 +46,15 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\camp-app.exe"; Description: "Open CAMP"; Flags: nowait postinstall skipifsilent
+; CAMP updating itself runs this installer silently and wants to be opened again.
+Filename: "{app}\camp-app.exe"; Flags: nowait; Check: Relaunch
 
 [Code]
+function Relaunch: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:relaunch|0}') = '1');
+end;
+
 function NotOnPath: Boolean;
 var
   Path: String;

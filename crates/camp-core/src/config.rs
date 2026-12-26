@@ -60,6 +60,10 @@ pub struct Config {
     pub provider_caps: BTreeMap<String, Vec<u8>>,
     /// An OpenCode Go key is in the keychain.
     pub opencode_go: bool,
+    /// Ask GitHub for a newer release a few times a day.
+    pub check_updates: bool,
+    /// Install it too, where CAMP can replace itself.
+    pub auto_update: bool,
     /// Paths to CLIs CAMP cannot find by itself.
     pub paths: BTreeMap<String, PathBuf>,
 }
@@ -89,6 +93,8 @@ impl Default for Config {
             order: Vec::new(),
             provider_caps: BTreeMap::new(),
             opencode_go: false,
+            check_updates: true,
+            auto_update: true,
             paths: BTreeMap::new(),
         }
     }

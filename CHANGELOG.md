@@ -2,6 +2,14 @@
 
 All notable changes to **CAMP** are documented in this file.
 
+## [0.3.0] - 26-12-2026
+
+### New
+- **Updates itself**: CAMP looks for a newer release, installs it and opens again. Turn off **Update automatically** to be asked first. Settings shows when an update is available.
+
+### Changed
+- **Shorter settings**: "Notify me when", "Alerts" and "Connections" now open and close, one at a time.
+
 ## [0.2.0] - 25-12-2026
 
 ### New

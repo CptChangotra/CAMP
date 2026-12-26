@@ -12,4 +12,5 @@ pub mod rpc;
 pub mod sessions;
 pub mod setup;
 pub mod store;
+pub mod update;
 pub mod view;

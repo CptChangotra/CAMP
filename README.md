@@ -82,7 +82,7 @@ brew install --cask cptchangotra/tap/camp
 
 - **Requires:** macOS 12 or newer, on Apple silicon or Intel.
 - **Signing:** builds are ad-hoc signed, not notarized by Apple. The cask clears the macOS quarantine flag (`com.apple.quarantine`) for you.
-- **Updates:** `brew update && brew upgrade --cask camp`
+- **Updates:** CAMP updates itself, see [Updates](#updates). `brew update && brew upgrade --cask camp` works too.
 
 ### Linux
 
@@ -173,6 +173,12 @@ ZSH_AUTOSUGGEST_STRATEGY=(history completion)
 ```
 
 </details>
+
+## Updates
+
+CAMP asks GitHub for a newer release when it starts and every 6 hours. With **Update automatically** on, which is the default, it downloads the release, checks it, installs it while its window is closed and opens again. With it off, **Settings** shows that an update is available, with a button.
+
+The `.deb` package and copies you built yourself can't replace themselves, so there the button opens the download page. To stop CAMP looking at all, set `check_updates = false`.
 
 ## Settings
 

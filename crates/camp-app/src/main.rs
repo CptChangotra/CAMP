@@ -6,6 +6,7 @@ mod icon;
 mod overlay;
 mod platform;
 mod sound;
+mod update;
 
 use crate::overlay::Effect;
 use anyhow::{Context, Result};
@@ -125,6 +126,14 @@ fn main() -> Result<()> {
         );
         move || watch_loop(&shared, store, &watcher_woken, &popover, &tray)
     };
+    let (ask_update, update_asked) = channel();
+    let updater = {
+        let (shared, store, popover) = (shared.clone(), store.clone(), popover.as_weak());
+        move || update::run(&shared, &store, &update_asked, &popover)
+    };
+    popover.on_install_update(move || {
+        let _ = ask_update.send(());
+    });
     // Started by the event loop, which notifications need to be running.
     slint::Timer::single_shot(Duration::ZERO, move || {
         #[cfg(debug_assertions)]
@@ -134,6 +143,7 @@ fn main() -> Result<()> {
         }
         std::thread::spawn(poller);
         std::thread::spawn(watcher);
+        std::thread::spawn(updater);
     });
 
     connect_window(&popover, &tray, &shared, &wake_watcher, &wake_poller);
@@ -495,6 +505,7 @@ fn show_config(popover: &Popover, config: &Config) {
     popover.set_needs_you_sound(name(&config.needs_you_sound));
     popover.set_confetti(wants_confetti(config));
     popover.set_exclamation(config.exclamation);
+    popover.set_auto_update(config.auto_update);
 }
 
 fn menu_bar_name(choice: &str) -> String {
@@ -849,6 +860,7 @@ fn connect_settings(popover: &Popover, shared: &Arc<Shared>, wake: &Sender<()>) 
                     "done" => &mut c.notify_done,
                     "exclamation" => &mut c.exclamation,
                     "percent" => &mut c.menu_bar_percent,
+                    "auto-update" => &mut c.auto_update,
                     _ => &mut c.notify_needs_you,
                 };
                 *flag = !*flag;
@@ -1062,5 +1074,28 @@ mod tests {
         send(&popover, row, press);
         send(&popover, row, release);
         assert_eq!(*clicked.borrow(), "s1");
+    }
+
+    #[test]
+    fn one_settings_section_is_open_at_a_time() {
+        i_slint_backend_testing::init_no_event_loop();
+        let popover = Popover::new().unwrap();
+        popover.set_page(1);
+        popover.show().unwrap();
+        // Headers are found from the bottom, past the switches and Quit.
+        let click = |up: f32| {
+            fit(&popover);
+            let at = (100.0, popover.get_content_height() - up);
+            send(&popover, at, glide);
+            send(&popover, at, press);
+            send(&popover, at, release);
+        };
+        assert_eq!(popover.get_section(), 1);
+        click(170.0); // Alerts
+        assert_eq!(popover.get_section(), 2);
+        click(135.0); // Connections
+        assert_eq!(popover.get_section(), 3);
+        click(141.0); // Connections again, above its padding
+        assert_eq!(popover.get_section(), 0);
     }
 }
