@@ -13,7 +13,7 @@ use anyhow::{Context, Result};
 use camp_core::alerts::Kind;
 use camp_core::config::{Config, Resets, Theme as ThemeChoice};
 use camp_core::engine::{self, Schedule, Snapshot, Watcher};
-use camp_core::providers::{self, POLLED};
+use camp_core::providers::{self, ALL};
 use camp_core::record::{ProviderRecord, Session, SessionState, Status};
 use camp_core::setup::{self, Plan, Tool};
 use camp_core::store::Store;
@@ -245,7 +245,7 @@ fn poll_loop(shared: &Shared, store: &Store, woken: &Receiver<()>, wake_watcher:
     loop {
         let config = shared.config.lock().unwrap().clone();
         let due = if forced {
-            POLLED.to_vec()
+            ALL.map(|(id, _)| id).to_vec()
         } else {
             schedule.due(store, &config, Utc::now())
         };

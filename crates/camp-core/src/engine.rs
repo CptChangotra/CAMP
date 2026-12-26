@@ -5,7 +5,7 @@ use crate::alerts::{Alert, AlertState};
 use crate::config::Config;
 use crate::ingest;
 use crate::opencode;
-use crate::providers::{self, POLLED};
+use crate::providers::{self, ALL};
 use crate::record::{ProviderRecord, Session};
 use crate::sessions;
 use crate::store::{Store, read_json, write_json};
@@ -21,7 +21,7 @@ pub struct Snapshot {
     pub sessions: Vec<Session>,
 }
 
-/// Ask every polled provider that is enabled and save the answers.
+/// Ask every listed provider that is enabled and save the answers.
 pub fn poll(store: &Store, config: &Config, ids: &[&str]) {
     let ids: Vec<_> = ids.iter().filter(|id| config.enabled(id)).collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
@@ -32,6 +32,9 @@ pub fn poll(store: &Store, config: &Config, ids: &[&str]) {
                 while let Some(id) =
                     ids.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
                 {
+                    if providers::pushes(id) {
+                        providers::ask_claude(store, config, Utc::now());
+                    }
                     let _ = store.save_record(&providers::check(id, store, config, Utc::now()));
                 }
             });
@@ -48,8 +51,8 @@ pub struct Schedule {
 
 impl Schedule {
     pub fn due(&self, store: &Store, config: &Config, now: DateTime<Utc>) -> Vec<&'static str> {
-        POLLED
-            .into_iter()
+        ALL.into_iter()
+            .map(|(id, _)| id)
             .filter(|id| self.is_due(id, store.record(id).as_ref(), config, now))
             .collect()
     }
@@ -67,7 +70,15 @@ impl Schedule {
                 .get(id)
                 .is_none_or(|at| now - *at > Duration::minutes(1));
         };
-        let last = self.checked.get(id).copied().unwrap_or(record.updated_at);
+        // Claude's record is saved whenever it is read, so go by its numbers.
+        let saved = if providers::pushes(id) {
+            record.limits_fetched_at
+        } else {
+            Some(record.updated_at)
+        };
+        let Some(last) = self.checked.get(id).copied().or(saved) else {
+            return true;
+        };
         let wait = if record.retry_soon {
             Duration::seconds(30 << self.failures.get(id).copied().unwrap_or(0).min(5))
         } else if near_cap(record, config) {
@@ -121,7 +132,7 @@ impl Watcher {
     pub fn snapshot(&mut self, config: &Config, now: DateTime<Utc>, watched: bool) -> Snapshot {
         let mut records = Vec::new();
         for id in config.providers() {
-            let record = if POLLED.contains(&id) {
+            let record = if !providers::pushes(id) {
                 self.store.record(id).map(|mut r| {
                     r.roll_over(now);
                     r
@@ -239,5 +250,15 @@ mod tests {
         assert!(due(&schedule, &record, 30));
         schedule.failures.insert("codex", 2);
         assert!(!due(&schedule, &record, 100) && due(&schedule, &record, 120));
+
+        // Claude is asked once its numbers are old, however new the record is.
+        let mut claude = ProviderRecord::new("claude", "Claude", Source::Hook, now);
+        let claude_due =
+            |r: &ProviderRecord| Schedule::default().is_due("claude", Some(r), &config, now);
+        assert!(claude_due(&claude));
+        claude.limits_fetched_at = Some(now);
+        assert!(!claude_due(&claude));
+        claude.limits_fetched_at = Some(now - Duration::hours(1));
+        assert!(claude_due(&claude));
     }
 }

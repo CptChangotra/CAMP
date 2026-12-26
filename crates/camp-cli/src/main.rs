@@ -5,7 +5,7 @@ mod table;
 use anyhow::{Context, Result, bail};
 use camp_core::config::{Config, Resets};
 use camp_core::engine::{self, Schedule, Snapshot, Watcher};
-use camp_core::providers::{self, ALL, POLLED};
+use camp_core::providers::{self, ALL};
 use camp_core::record::{ProviderRecord, Session, SessionState, Status};
 use camp_core::setup::{self, Tool};
 use camp_core::store::Store;
@@ -163,7 +163,7 @@ fn run(cli: Cli) -> Result<()> {
                 .into_iter()
                 .filter(|id| provider.as_deref().is_none_or(|p| p == *id))
                 .filter_map(|id| {
-                    if POLLED.contains(&id) {
+                    if !providers::pushes(id) {
                         store.record(id)
                     } else {
                         Some(providers::check(id, &store, &config, Utc::now()))
@@ -245,7 +245,7 @@ fn refresh(store: &Store, config: &Config, only: Option<&str>, force: bool) {
         return;
     };
     let mut due = if force {
-        POLLED.to_vec()
+        ALL.map(|(id, _)| id).to_vec()
     } else {
         Schedule::default().due(store, config, Utc::now())
     };

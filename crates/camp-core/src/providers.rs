@@ -7,7 +7,7 @@ use crate::process;
 use crate::record::{Limit, ProviderRecord, ResetCredits, Source, Status, epoch, fraction};
 use crate::rpc;
 use crate::store::{Store, read_json};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveTime, TimeZone, Utc};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -20,8 +20,11 @@ pub const ALL: [(&str, &str); 5] = [
     ("agy", "Antigravity"),
 ];
 
-/// Providers that are asked; Claude pushes its numbers instead.
-pub const POLLED: [&str; 4] = ["codex", "copilot", "opencode", "agy"];
+/// Claude also pushes its numbers, so its record is read afresh every time
+/// rather than only after it has been asked.
+pub fn pushes(id: &str) -> bool {
+    id == "claude"
+}
 
 pub fn name(id: &str) -> &str {
     ALL.iter().find(|(i, _)| *i == id).map_or(id, |(_, n)| n)
@@ -78,6 +81,97 @@ fn claude(record: ProviderRecord, store: &Store) -> ProviderRecord {
             "Connect Claude Code's status line to see its limits.",
         )
     }
+}
+
+/// The status line only runs in a terminal, so VS Code and the other Claude Code
+/// front ends never push. `/usage` answers for all of them without a model
+/// request. A failure leaves the old numbers, which show their age.
+pub fn ask_claude(store: &Store, config: &Config, now: DateTime<Utc>) {
+    let Some(program) = process::find(config, "claude") else {
+        return;
+    };
+    let mut command = process::command(&program);
+    command
+        .args(["-p", "/usage", "--output-format", "json"])
+        // No saved session, MCP servers or hooks for a background check.
+        .args(["--no-session-persistence", "--strict-mcp-config"])
+        .args(["--settings", r#"{"disableAllHooks":true}"#])
+        .env("DISABLE_AUTOUPDATER", "1")
+        .current_dir(store.path("inbox"));
+    let Ok(out) = process::run(command, Duration::from_secs(30)) else {
+        return;
+    };
+    let answer: Value = serde_json::from_str(&out.stdout).unwrap_or_default();
+    if let Some(text) = answer["result"].as_str()
+        && out.success
+        && answer["is_error"] == false
+    {
+        let _ = ingest::claude_usage(store, parse_claude_usage(text, now), now);
+    }
+}
+
+/// Reads lines like `Current session: 17% used · resets Dec 26 at 12:40pm (Europe/Berlin)`.
+pub fn parse_claude_usage(text: &str, now: DateTime<Utc>) -> Vec<Limit> {
+    // Claude Code shows saved bars when it cannot fetch new ones.
+    if text.contains("last-known usage") {
+        return Vec::new();
+    }
+    let windows = [
+        ("Current session:", "session", "Session"),
+        ("Current week (all models):", "weekly", "Weekly"),
+    ];
+    text.lines()
+        .filter_map(|line| {
+            let (rest, key, title) = windows
+                .iter()
+                .find_map(|(start, key, title)| Some((line.strip_prefix(start)?, key, title)))?;
+            let (percent, rest) = rest.split_once("% used")?;
+            Some(Limit {
+                key: (*key).into(),
+                title: (*title).into(),
+                scope: None,
+                used: fraction(percent.trim().parse().ok()?)?,
+                resets_at: rest
+                    .split_once("resets ")
+                    .and_then(|(_, at)| usage_reset(at, now.with_timezone(&Local)))
+                    .map(|at| at.with_timezone(&Utc)),
+            })
+        })
+        .collect()
+}
+
+/// `Dec 26 at 12:40pm`, `Dec 28 at 6am` or `3pm`, in this computer's time zone,
+/// which is the one Claude Code writes.
+fn usage_reset<Tz: TimeZone>(text: &str, now: DateTime<Tz>) -> Option<DateTime<Tz>> {
+    let text = text.split(" (").next()?.trim();
+    let (date, time) = match text.split_once(" at ") {
+        Some((date, time)) => (Some(date), time),
+        None => (None, text),
+    };
+    let (clock, pm) = match time.strip_suffix("am") {
+        Some(clock) => (clock, false),
+        None => (time.strip_suffix("pm")?, true),
+    };
+    let (hour, minute) = clock.split_once(':').unwrap_or((clock, "0"));
+    let hour = hour.parse::<u32>().ok().filter(|h| (1..=12).contains(h))?;
+    let time = NaiveTime::from_hms_opt(hour % 12 + u32::from(pm) * 12, minute.parse().ok()?, 0)?;
+    let zone = now.timezone();
+    let today = now.date_naive();
+    let on = |day: NaiveDate| zone.from_local_datetime(&day.and_time(time)).earliest();
+    let Some(date) = date else {
+        return on(today)
+            .filter(|at| *at > now)
+            .or_else(|| on(today.succ_opt()?));
+    };
+    // No year is given: a date well behind us is in the next one.
+    let in_year = |year| NaiveDate::parse_from_str(&format!("{date} {year}"), "%b %d %Y").ok();
+    let day = in_year(today.year())?;
+    let day = if (today - day).num_days() > 1 {
+        in_year(today.year() + 1)?
+    } else {
+        day
+    };
+    on(day)
 }
 
 // ----------------------------------------------------------------- Codex
@@ -450,6 +544,35 @@ mod tests {
             parse_copilot(blank("copilot"), &json!({})).status,
             Status::Unavailable
         );
+    }
+
+    #[test]
+    fn claude_usage_reads_both_windows() {
+        let now: DateTime<Utc> = "2026-12-26T09:00:00Z".parse().unwrap();
+        let text = "You are using your subscription\n\n\
+            Current session: 17% used · 3h 21m of 5h · resets Dec 26 at 12:40pm (Europe/Berlin)\n\
+            Current week (all models): 77% used · day 6 of 7 · resets Dec 28 at 6am (Europe/Berlin)\n\
+            Current week (Other): 5% used\n  70%  Start fresh";
+        let limits = parse_claude_usage(text, now);
+        let read: Vec<_> = limits.iter().map(|l| (l.key.as_str(), l.used)).collect();
+        assert_eq!(read, [("session", 0.17), ("weekly", 0.77)]);
+        assert!(limits.iter().all(|l| l.resets_at.is_some()));
+        assert!(parse_claude_usage("Current session: ?% used", now).is_empty());
+        let old = format!("Showing last-known usage\n{text}");
+        assert!(parse_claude_usage(&old, now).is_empty());
+    }
+
+    #[test]
+    fn claude_usage_reset_times() {
+        let now: DateTime<Utc> = "2026-12-26T09:00:00Z".parse().unwrap();
+        let read = |text| usage_reset(text, now).map(|at| at.to_rfc3339());
+        let is = |text, want: &str| assert_eq!(read(text).as_deref(), Some(want));
+        is("Dec 26 at 12:40pm (UTC)", "2026-12-26T12:40:00+00:00");
+        is("Dec 28 at 12am", "2026-12-28T00:00:00+00:00");
+        is("Jan 2 at 6am", "2027-01-02T06:00:00+00:00");
+        is("3pm", "2026-12-26T15:00:00+00:00");
+        is("8am", "2026-12-27T08:00:00+00:00");
+        assert_eq!(read("soon"), None);
     }
 
     #[test]
