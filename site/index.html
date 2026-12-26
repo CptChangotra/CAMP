@@ -55,12 +55,17 @@
         <p class="sub">Claude, Codex, Copilot, OpenCode and Antigravity, side by side.<br><strong>CAMP</strong> shows how much is left, and <strong>notifies</strong> you the moment an agent needs you.</p>
         <div class="cta">
           <div id="hero-install" class="code term-code">
-            <p class="bar" aria-hidden="true"><i></i><i></i><i></i><span>zsh</span></p>
-            <div class="code-body"><pre><span class="brew-comment">// requires <a href="https://brew.sh/">Homebrew</a></span>
+            <div class="bar os" role="group" aria-label="Your system"><button type="button" data-os="mac" aria-pressed="true">macOS</button><button type="button" data-os="linux" aria-pressed="false">Linux</button><button type="button" data-os="windows" aria-pressed="false">Windows</button></div>
+            <div class="panels">
+            <div class="code-body" data-panel="mac"><pre><span class="brew-comment">// requires <a href="https://brew.sh/">Homebrew</a></span>
 <code id="hero-brew">brew trust --cask cptchangotra/tap/camp
 brew install --cask cptchangotra/tap/camp</code></pre><button type="button" class="copy" data-copy="hero-brew" aria-label="copy the install commands" title="copy the install commands"><svg viewBox="0 0 16 18" aria-hidden="true"><path class="i-copy" d="M5.1 4.7V3Q5.1 1.55 6.55 1.55H9Q9.85 1.55 10.4 2.1L13.4 5.1Q14 5.7 14 6.55V11.9Q14 13.35 12.55 13.35H10.9M9.85 1.8V5.25Q9.85 5.95 10.55 5.95H13.9M3.45 4.7H5.9Q6.75 4.7 7.3 5.25L10.3 8.25Q10.9 8.85 10.9 9.7V15.05Q10.9 16.5 9.45 16.5H3.45Q2 16.5 2 15.05V6.15Q2 4.7 3.45 4.7ZM6.1 4.75V8.9Q6.1 9.6 6.8 9.6H10.85"/><path class="i-done" d="M2.5 9.5L6.5 13.5L14 4.5"/></svg></button></div>
+            <div class="code-body" data-panel="linux"><pre><code id="hero-deb">curl -fLO https://github.com/CptChangotra/CAMP/releases/download/v0.2.0/camp-0.2.0-linux-$(uname -m).deb
+sudo apt install ./camp-*-linux-*.deb</code></pre><button type="button" class="copy" data-copy="hero-deb" aria-label="copy the Linux commands" title="copy the Linux commands"><svg viewBox="0 0 16 18" aria-hidden="true"><path class="i-copy" d="M5.1 4.7V3Q5.1 1.55 6.55 1.55H9Q9.85 1.55 10.4 2.1L13.4 5.1Q14 5.7 14 6.55V11.9Q14 13.35 12.55 13.35H10.9M9.85 1.8V5.25Q9.85 5.95 10.55 5.95H13.9M3.45 4.7H5.9Q6.75 4.7 7.3 5.25L10.3 8.25Q10.9 8.85 10.9 9.7V15.05Q10.9 16.5 9.45 16.5H3.45Q2 16.5 2 15.05V6.15Q2 4.7 3.45 4.7ZM6.1 4.75V8.9Q6.1 9.6 6.8 9.6H10.85"/><path class="i-done" d="M2.5 9.5L6.5 13.5L14 4.5"/></svg></button></div>
+            <div class="code-body" data-panel="windows"><pre><span class="brew-comment">// no commands, just the installer</span></pre><a class="button" href="https://github.com/CptChangotra/CAMP/releases/download/v0.2.0/camp-0.2.0-windows-x86_64-setup.exe">download setup.exe</a></div>
+            </div>
           </div>
-          <p class="facts">macOS 12+ · <a href="#install">Linux and Windows too →</a><br>GPL-3.0 · <a href="https://github.com/CptChangotra/CAMP">view on GitHub →</a></p>
+          <p class="facts">macOS 12+ · Linux · Windows<br>GPL-3.0 · <a href="https://github.com/CptChangotra/CAMP">view on GitHub →</a></p>
         </div>
       </div>
       <div class="stage3d">
@@ -208,17 +213,17 @@ camp doctor            # what was found, and what is wrong</code></pre>
 
     <section id="install" aria-labelledby="install-title">
       <h2 id="install-title">Two lines.<br>Then back to work.</h2>
-      <h3>macOS</h3>
+      <h3 data-system="mac">macOS</h3>
       <div class="code"><pre><span class="brew-comment">// requires <a href="https://brew.sh/">Homebrew</a></span>
 <code id="install-brew">brew trust --cask cptchangotra/tap/camp
 brew install --cask cptchangotra/tap/camp</code></pre><button type="button" class="copy" data-copy="install-brew" aria-label="copy the macOS commands" title="copy the macOS commands"><svg viewBox="0 0 16 18" aria-hidden="true"><path class="i-copy" d="M5.1 4.7V3Q5.1 1.55 6.55 1.55H9Q9.85 1.55 10.4 2.1L13.4 5.1Q14 5.7 14 6.55V11.9Q14 13.35 12.55 13.35H10.9M9.85 1.8V5.25Q9.85 5.95 10.55 5.95H13.9M3.45 4.7H5.9Q6.75 4.7 7.3 5.25L10.3 8.25Q10.9 8.85 10.9 9.7V15.05Q10.9 16.5 9.45 16.5H3.45Q2 16.5 2 15.05V6.15Q2 4.7 3.45 4.7ZM6.1 4.75V8.9Q6.1 9.6 6.8 9.6H10.85"/><path class="i-done" d="M2.5 9.5L6.5 13.5L14 4.5"/></svg></button></div>
       <p class="fine">macOS 12 or newer, on Apple silicon or Intel. Builds are ad-hoc signed, not notarized by Apple. The cask clears the quarantine flag (<code>com.apple.quarantine</code>) for you.</p>
-      <h3>Linux</h3>
-      <div class="code"><pre><span class="brew-comment">// first download the .deb from <a href="https://github.com/CptChangotra/CAMP/releases">Releases</a></span>
-<code id="install-deb">sudo apt install ./camp-*-linux-*.deb</code></pre><button type="button" class="copy" data-copy="install-deb" aria-label="copy the Linux command" title="copy the Linux command"><svg viewBox="0 0 16 18" aria-hidden="true"><path class="i-copy" d="M5.1 4.7V3Q5.1 1.55 6.55 1.55H9Q9.85 1.55 10.4 2.1L13.4 5.1Q14 5.7 14 6.55V11.9Q14 13.35 12.55 13.35H10.9M9.85 1.8V5.25Q9.85 5.95 10.55 5.95H13.9M3.45 4.7H5.9Q6.75 4.7 7.3 5.25L10.3 8.25Q10.9 8.85 10.9 9.7V15.05Q10.9 16.5 9.45 16.5H3.45Q2 16.5 2 15.05V6.15Q2 4.7 3.45 4.7ZM6.1 4.75V8.9Q6.1 9.6 6.8 9.6H10.85"/><path class="i-done" d="M2.5 9.5L6.5 13.5L14 4.5"/></svg></button></div>
+      <h3 data-system="linux">Linux</h3>
+      <div class="code"><pre><code id="install-deb">curl -fLO https://github.com/CptChangotra/CAMP/releases/download/v0.2.0/camp-0.2.0-linux-$(uname -m).deb
+sudo apt install ./camp-*-linux-*.deb</code></pre><button type="button" class="copy" data-copy="install-deb" aria-label="copy the Linux commands" title="copy the Linux commands"><svg viewBox="0 0 16 18" aria-hidden="true"><path class="i-copy" d="M5.1 4.7V3Q5.1 1.55 6.55 1.55H9Q9.85 1.55 10.4 2.1L13.4 5.1Q14 5.7 14 6.55V11.9Q14 13.35 12.55 13.35H10.9M9.85 1.8V5.25Q9.85 5.95 10.55 5.95H13.9M3.45 4.7H5.9Q6.75 4.7 7.3 5.25L10.3 8.25Q10.9 8.85 10.9 9.7V15.05Q10.9 16.5 9.45 16.5H3.45Q2 16.5 2 15.05V6.15Q2 4.7 3.45 4.7ZM6.1 4.75V8.9Q6.1 9.6 6.8 9.6H10.85"/><path class="i-done" d="M2.5 9.5L6.5 13.5L14 4.5"/></svg></button></div>
       <p class="fine">For x86_64 and aarch64. Not on Debian or Ubuntu? Unpack the <code>.tar.gz</code> and run its <code>install.sh</code>.</p>
-      <h3>Windows</h3>
-      <p class="fine">Download and run the <code>setup.exe</code> from <a href="https://github.com/CptChangotra/CAMP/releases">Releases</a>. It isn’t signed, so SmartScreen may warn you. It has only been tested under Wine so far.</p>
+      <h3 data-system="windows">Windows</h3>
+      <p class="fine">Download and run <a href="https://github.com/CptChangotra/CAMP/releases/download/v0.2.0/camp-0.2.0-windows-x86_64-setup.exe">setup.exe</a>. It isn’t signed, so SmartScreen may warn you. It has only been tested under Wine so far.</p>
     </section>
 
     <section id="faq">

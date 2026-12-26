@@ -31,6 +31,18 @@ for (const button of $$("[data-copy]")) {
   });
 }
 
+// The hero's install box opens on the visitor's own system.
+const systems = $$("[data-os]");
+function pickSystem(os) {
+  for (const tab of systems) tab.setAttribute("aria-pressed", tab.dataset.os === os);
+  for (const panel of $$("[data-panel]")) panel.classList.toggle("on", panel.dataset.panel === os);
+}
+for (const tab of systems) tab.addEventListener("click", () => pickSystem(tab.dataset.os));
+const agent = navigator.userAgent;
+// Phones and anything unknown get the macOS tab.
+const system = /Windows/.test(agent) ? "windows" : /Linux/.test(agent) && !/Android/.test(agent) ? "linux" : "mac";
+pickSystem(system);
+
 function setPanelActive(panel, active) {
   if (panel.inert === !active) return;
   panel.inert = !active;
@@ -111,7 +123,12 @@ if (!still && "IntersectionObserver" in window) {
 const palette = $("#palette"), input = palette.querySelector("input"), list = palette.querySelector("ul");
 const go = id => () => document.getElementById(id).scrollIntoView();
 const actions = [
-  ["copy the install command", async () => { status.textContent = await copy($("#hero-brew")); }],
+  // Windows has an installer and no command, so there it leads to the download.
+  ["copy the install command", async () => {
+    const code = $("[data-panel].on code");
+    if (code) status.textContent = await copy(code);
+    else $("[data-panel].on a.button").click();
+  }],
   ["take the tour", go("tour")],
   ["the terminal and its robot", go("cli")],
   ["hear the sounds", go("sounds")],
@@ -120,7 +137,7 @@ const actions = [
   ["questions", go("faq")],
   ["open GitHub", () => { location.href = "https://github.com/CptChangotra/CAMP"; }],
 ];
-// The header's install button goes to the nearer terminal, which glows gold once it is in view.
+// The header's install button goes to the nearer terminal for the visitor's system, which glows gold once it is in view.
 const installButton = $("header nav a.button");
 if (installButton) {
   let observer, timer;
@@ -133,10 +150,11 @@ if (installButton) {
     event.preventDefault();
     const maxScroll = Math.max(0, document.documentElement.scrollHeight - innerHeight);
     const target = document.getElementById(scrollY < maxScroll / 2 ? "hero-install" : "install");
-    const box = target.matches(".code") ? target : target.querySelector(".code");
+    // Further down, that is the block under the system's own heading. Windows has a sentence there, not a terminal.
+    const box = target.matches(".code") ? target : $(`[data-system="${system}"]`).nextElementSibling;
     observer?.disconnect();
     clearTimeout(timer);
-    for (const lit of $$(".code.arrived")) lit.classList.remove("arrived");
+    for (const lit of $$(".arrived")) lit.classList.remove("arrived");
     if ("IntersectionObserver" in window) {
       observer = new IntersectionObserver(([entry]) => {
         if (entry.intersectionRatio < 0.9) return;
@@ -145,7 +163,7 @@ if (installButton) {
       }, { threshold: 0.9 });
       observer.observe(box);
     } else glow(box);
-    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    box.scrollIntoView({ behavior: "smooth", block: "center" });
   });
 }
 let matches = [], selected = 0;

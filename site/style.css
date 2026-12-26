@@ -64,6 +64,16 @@ nav a.button:hover { background: #0077ed; }
 .bar i:nth-child(2) { background: #febc2e; }
 .bar i:nth-child(3) { background: #28c840; }
 .bar span { margin-left: 6px; }
+.os { gap: 4px; padding: 6px; }
+.os button { flex: 1; padding: 6px 0; font: inherit; color: var(--dim); background: none; border: 0; border-radius: 99px; cursor: pointer; }
+.os [aria-pressed="true"] { color: var(--fg); background: #48484a; }
+/* The three share one cell, so the box keeps its height. Without JavaScript they stack, and the tabs go. */
+html:not(.js) .os { display: none; }
+.js .panels { display: grid; }
+.js .panels > * { grid-area: 1 / 1; }
+.js .panels > :not(.on) { visibility: hidden; }
+.panels .button { display: inline-block; margin-top: 6px; padding: 4px 16px; font-family: var(--sans); color: #fff; background: var(--blue); border-radius: 99px; }
+.panels .button:hover { background: #0077ed; text-decoration: none; }
 .code-body { position: relative; padding: 14px 48px 16px 18px; }
 .copy { position: absolute; top: 9px; right: 9px; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--dim); cursor: pointer; }
 .copy:hover { color: var(--fg); background: rgba(255,255,255,.08); }
@@ -71,7 +81,8 @@ nav a.button:hover { background: #0077ed; }
 .copy .i-done, .copy.done .i-copy { display: none; }
 .copy.done .i-done { display: inline; }
 .code { transition: box-shadow .4s; }
-.code.arrived { box-shadow: 0 0 0 3px var(--blue); }
+.arrived { box-shadow: 0 0 0 3px var(--blue); }
+.fine.arrived { border-radius: 8px; }
 
 /* Hero picture and notifications */
 .stage3d { margin-top: 72px; }
