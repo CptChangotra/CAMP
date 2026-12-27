@@ -1,13 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect x="100" y="100" width="824" height="824" rx="186" fill="#26272b"/>
-  <g fill="#8e959c">
-    <rect x="496" y="296" width="32" height="90"/>
-    <rect x="222" y="494" width="44" height="132" rx="22"/>
-    <rect x="758" y="494" width="44" height="132" rx="22"/>
+  <!-- The robot of assets/icon.svg, drawn for a browser tab: no margin, and features that survive 16 pixels. -->
+  <rect width="1024" height="1024" rx="224" fill="#26272b"/>
+  <g transform="translate(512 512) scale(1.5) translate(-512 -491)">
+    <g fill="#8e959c">
+      <rect x="488" y="290" width="48" height="96"/>
+      <rect x="222" y="488" width="52" height="144" rx="26"/>
+      <rect x="750" y="488" width="52" height="144" rx="26"/>
+    </g>
+    <circle cx="512" cy="278" r="44" fill="#c98f5a"/>
+    <rect x="290" y="372" width="444" height="376" rx="96" fill="#cfd2d3"/>
+    <circle cx="414" cy="528" r="60" fill="#26272b"/>
+    <circle cx="610" cy="528" r="60" fill="#26272b"/>
+    <rect x="420" y="640" width="184" height="44" rx="22" fill="#26272b"/>
   </g>
-  <circle cx="512" cy="278" r="36" fill="#c98f5a"/>
-  <rect x="290" y="372" width="444" height="376" rx="96" fill="#cfd2d3"/>
-  <circle cx="414" cy="530" r="42" fill="#26272b"/>
-  <circle cx="610" cy="530" r="42" fill="#26272b"/>
-  <rect x="424" y="636" width="176" height="28" rx="14" fill="#26272b"/>
 </svg>
