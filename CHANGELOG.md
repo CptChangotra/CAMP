@@ -2,6 +2,13 @@
 
 All notable changes to **CAMP** are documented in this file.
 
+## [0.4.0] - 27-12-2026
+
+### Changed
+- **Much easier on the battery**: CAMP no longer checks limits on a timer, and reads what your Claude sessions are doing instead of starting `claude` to ask.
+- **Limits are checked when you are about to read them**: when you open the window, press refresh, or CAMP notifies you about that agent. So a limit warning can arrive when an agent finishes rather than part-way through.
+- **Ready when you click** on a Mac: pointing at the menu bar icon brings the numbers up to date.
+
 ## [0.3.0] - 26-12-2026 (Build 3)
 
 ### Fixed

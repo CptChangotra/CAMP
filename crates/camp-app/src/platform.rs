@@ -4,6 +4,7 @@
 use camp_core::alerts::{Alert, Kind};
 use camp_core::config::Config;
 use slint::winit_030::winit::window::Window;
+use std::rc::Rc;
 
 pub const WIDTH: f64 = 396.0;
 
@@ -79,12 +80,13 @@ pub struct Spot {
 #[cfg(target_os = "macos")]
 mod imp {
     use super::*;
-    use objc2::MainThreadMarker;
     use objc2::rc::Retained;
+    use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
     use objc2_app_kit::{
         NSApplication, NSApplicationActivationOptions, NSEvent, NSRunningApplication, NSScreen,
-        NSWindowCollectionBehavior, NSWorkspace,
+        NSTrackingArea, NSTrackingAreaOptions, NSWindowCollectionBehavior, NSWorkspace,
     };
+    use objc2_foundation::{NSObject, NSRect};
     use slint::winit_030::winit::dpi::LogicalPosition;
     use std::cell::RefCell;
 
@@ -162,6 +164,58 @@ mod imp {
             y: top - area.origin.y - area.size.height,
             below: false,
         })
+    }
+
+    struct HoverIvars(Rc<dyn Fn()>);
+
+    objc2::define_class!(
+        // SAFETY: NSObject asks nothing of its subclasses, and Hover has no Drop.
+        #[unsafe(super = NSObject)]
+        #[thread_kind = MainThreadOnly]
+        #[ivars = HoverIvars]
+        struct Hover;
+
+        impl Hover {
+            #[unsafe(method(mouseEntered:))]
+            fn mouse_entered(&self, _: &NSEvent) {
+                (self.ivars().0)();
+            }
+        }
+    );
+
+    /// Calls `then` each time the pointer comes over the menu bar icon, at no
+    /// cost in between. `false` while there is no icon yet.
+    pub fn on_hover(then: Rc<dyn Fn()>) -> bool {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return false;
+        };
+        let Some(view) = NSApplication::sharedApplication(mtm)
+            .windows()
+            .iter()
+            .find(|w| w.class().name().to_bytes() == b"NSStatusBarWindow")
+            .and_then(|w| w.contentView())
+        else {
+            return false;
+        };
+        let hover = Hover::alloc(mtm).set_ivars(HoverIvars(then));
+        // SAFETY: NSObject's init, on an object just allocated.
+        let hover: Retained<Hover> = unsafe { objc2::msg_send![super(hover), init] };
+        // SAFETY: the owner answers mouseEntered:, the one message asked for.
+        let area = unsafe {
+            NSTrackingArea::initWithRect_options_owner_userInfo(
+                NSTrackingArea::alloc(),
+                NSRect::default(),
+                NSTrackingAreaOptions::MouseEnteredAndExited
+                    | NSTrackingAreaOptions::ActiveAlways
+                    | NSTrackingAreaOptions::InVisibleRect,
+                Some(&hover),
+                None,
+            )
+        };
+        view.addTrackingArea(&area);
+        // The area does not hold on to its owner, and the icon lasts as long as CAMP.
+        std::mem::forget(hover);
+        true
     }
 
     /// Every winit window takes the keyboard when it appears. An effect is
@@ -340,9 +394,14 @@ mod imp {
 
     /// These systems hand the keyboard back by themselves.
     pub fn give_back() {}
+
+    /// Their trays say nothing about the pointer; opening has to do.
+    pub fn on_hover(_: Rc<dyn Fn()>) -> bool {
+        true
+    }
 }
 
-pub use imp::{give_back, place, show, spot};
+pub use imp::{give_back, on_hover, place, show, spot};
 
 #[cfg(target_os = "macos")]
 pub use imp::never_focus_effects;
@@ -424,7 +483,9 @@ pub fn notify(alert: Alert, config: &Config) {
         Kind::Done => &config.done_sound,
     };
     let sound = crate::sound::find(sound);
-    let Alert { kind, title, body } = alert;
+    let Alert {
+        kind, title, body, ..
+    } = alert;
     std::thread::spawn(move || {
         #[cfg(target_os = "macos")]
         if objc2_foundation::NSBundle::mainBundle()

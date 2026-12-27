@@ -1,6 +1,7 @@
-//! The two loops behind the app: one asks providers, one watches everything
-//! else. Both only touch the store, so front ends stay displays.
+//! The two loops behind the app: one asks providers when told to, one watches
+//! everything else. Both only touch the store, so front ends stay displays.
 
+use crate::activity;
 use crate::alerts::{Alert, AlertState};
 use crate::config::Config;
 use crate::ingest;
@@ -8,14 +9,17 @@ use crate::opencode;
 use crate::providers::{self, ALL};
 use crate::record::{ProviderRecord, Session};
 use crate::sessions;
+use crate::setup;
 use crate::store::{Store, read_json, write_json};
 use chrono::{DateTime, Duration, Timelike, Utc};
+use serde_json::Value;
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 const ALERT_STATE: &str = "alerts.json";
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Snapshot {
     pub records: Vec<ProviderRecord>,
     pub sessions: Vec<Session>,
@@ -42,70 +46,53 @@ pub fn poll(store: &Store, config: &Config, ids: &[&str]) {
     });
 }
 
-/// Decides when each provider is next due.
+/// Limits are asked for when someone is about to read them, on a look or a
+/// notification, and never on a timer: every ask starts a tool.
 #[derive(Default)]
-pub struct Schedule {
-    failures: BTreeMap<&'static str, u32>,
-    checked: BTreeMap<&'static str, DateTime<Utc>>,
+pub struct Freshness {
+    asked: BTreeMap<&'static str, DateTime<Utc>>,
 }
 
-impl Schedule {
-    pub fn due(&self, store: &Store, config: &Config, now: DateTime<Utc>) -> Vec<&'static str> {
+/// Numbers younger than this are not asked for again.
+const FRESH: Duration = Duration::minutes(3);
+/// The same, after the provider could not be reached.
+const RETRY: Duration = Duration::seconds(30);
+
+impl Freshness {
+    /// Those of the wanted providers whose numbers have aged.
+    pub fn stale(
+        &self,
+        store: &Store,
+        now: DateTime<Utc>,
+        wanted: impl Fn(&str) -> bool,
+    ) -> Vec<&'static str> {
         ALL.into_iter()
             .map(|(id, _)| id)
-            .filter(|id| self.is_due(id, store.record(id).as_ref(), config, now))
+            .filter(|id| wanted(id) && self.is_stale(id, store.record(id).as_ref(), now))
             .collect()
     }
 
-    fn is_due(
-        &self,
-        id: &'static str,
-        record: Option<&ProviderRecord>,
-        config: &Config,
-        now: DateTime<Utc>,
-    ) -> bool {
-        let Some(record) = record else {
-            return self
-                .checked
-                .get(id)
-                .is_none_or(|at| now - *at > Duration::minutes(1));
+    fn is_stale(&self, id: &str, record: Option<&ProviderRecord>, now: DateTime<Utc>) -> bool {
+        let asked = self.asked.get(id).copied();
+        let last = match record {
+            None => asked,
+            // Claude also pushes its numbers, and its record is saved whenever
+            // it is read, so go by the age of the numbers.
+            Some(r) if providers::pushes(id) => asked.max(r.limits_fetched_at),
+            Some(r) => asked.or(Some(r.updated_at)),
         };
-        // Claude's record is saved whenever it is read, so go by its numbers.
-        let saved = if providers::pushes(id) {
-            record.limits_fetched_at
+        let wait = if record.is_some_and(|r| r.retry_soon) {
+            RETRY
         } else {
-            Some(record.updated_at)
+            FRESH
         };
-        let Some(last) = self.checked.get(id).copied().or(saved) else {
-            return true;
-        };
-        let wait = if record.retry_soon {
-            Duration::seconds(30 << self.failures.get(id).copied().unwrap_or(0).min(5))
-        } else if near_cap(record, config) {
-            Duration::minutes(3)
-        } else {
-            Duration::minutes(i64::from(config.refresh_minutes.max(3)))
-        };
-        // A clock that went back counts as due.
-        now < last || now - last >= wait
+        // A clock that went back counts as aged.
+        last.is_none_or(|at| now < at || now - at >= wait)
     }
 
-    pub fn checked(&mut self, id: &'static str, store: &Store, now: DateTime<Utc>) {
-        self.checked.insert(id, now);
-        let failed = store.record(id).is_some_and(|r| r.retry_soon);
-        let failures = self.failures.entry(id).or_default();
-        *failures = if failed { *failures + 1 } else { 0 };
+    pub fn asked(&mut self, id: &'static str, now: DateTime<Utc>) {
+        self.asked.insert(id, now);
     }
-}
-
-/// Within 15 points below a cap that has not been reached yet.
-fn near_cap(record: &ProviderRecord, config: &Config) -> bool {
-    record.limits.iter().any(|limit| {
-        config
-            .caps_for(&record.id, &limit.key)
-            .into_iter()
-            .any(|cap| limit.used < cap && limit.used >= cap - 0.15)
-    })
 }
 
 /// Everything there is to show, plus what is worth interrupting for.
@@ -114,6 +101,73 @@ pub struct Watcher {
     alerts: AlertState,
     history: Arc<Mutex<History>>,
     history_at: Option<DateTime<Utc>>,
+    /// Each tool's files when its history was asked for.
+    history_marks: BTreeMap<&'static str, u64>,
+    claude: Kept<Value>,
+    opencode: Kept<Vec<Session>>,
+}
+
+/// What a tool last said, kept until its files move.
+struct Kept<T> {
+    answer: Option<T>,
+    /// The tool's files when it was asked.
+    mark: Option<u64>,
+    at: DateTime<Utc>,
+    /// Ask next time, whatever the files say.
+    again: bool,
+    failures: u8,
+}
+
+/// While someone is looking, an answer or history this old is asked for anew: a
+/// tool can change without writing anything, as when it is killed.
+const WATCHED: Duration = Duration::minutes(1);
+/// A tool that keeps failing is left alone until its files move.
+const TRIES: u8 = 3;
+
+impl<T> Default for Kept<T> {
+    fn default() -> Self {
+        Self {
+            answer: None,
+            mark: None,
+            at: DateTime::<Utc>::MIN_UTC,
+            again: true,
+            failures: 0,
+        }
+    }
+}
+
+impl<T> Kept<T> {
+    /// Asks only if there is reason to. `ask` gives `None` when the tool did
+    /// not answer, and the last answer stays. With `settle`, a change is
+    /// followed by a second ask, for a tool that writes a moment before it knows
+    /// the outcome.
+    fn get(
+        &mut self,
+        mark: Option<u64>,
+        now: DateTime<Utc>,
+        watched: bool,
+        settle: bool,
+        ask: impl FnOnce() -> Option<T>,
+    ) -> Option<&T> {
+        let moved = mark != self.mark;
+        let old = watched && (now < self.at || now - self.at >= WATCHED);
+        if moved || old || self.again {
+            self.mark = mark;
+            self.at = now;
+            match ask() {
+                Some(answer) => {
+                    self.answer = Some(answer);
+                    self.again = settle && moved;
+                    self.failures = 0;
+                }
+                None => {
+                    self.failures = self.failures.saturating_add(1);
+                    self.again = self.failures < TRIES;
+                }
+            }
+        }
+        self.answer.as_ref()
+    }
 }
 
 type History = BTreeMap<&'static str, Vec<Session>>;
@@ -126,6 +180,9 @@ impl Watcher {
             alerts,
             history: Arc::default(),
             history_at: None,
+            history_marks: BTreeMap::new(),
+            claude: Kept::default(),
+            opencode: Kept::default(),
         }
     }
 
@@ -155,10 +212,10 @@ impl Watcher {
 
         let mut sessions = Vec::new();
         if config.enabled("claude") {
-            sessions.extend(sessions::claude(config, now));
+            sessions.extend(self.claude_sessions(config, now, watched));
         }
         if config.enabled("opencode") {
-            sessions.extend(opencode::sessions(config, now));
+            sessions.extend(self.opencode_sessions(config, now, watched));
         }
         self.refresh_history(config, now, watched);
         let history = self.history.lock().unwrap_or_else(|e| e.into_inner());
@@ -172,20 +229,71 @@ impl Watcher {
         Snapshot { records, sessions }
     }
 
-    /// The first time the caller waits; later the old titles stay up meanwhile.
+    fn claude_sessions(
+        &mut self,
+        config: &Config,
+        now: DateTime<Utc>,
+        watched: bool,
+    ) -> Vec<Session> {
+        let read = setup::claude_dir()
+            .ok()
+            .and_then(|dir| sessions::claude_files(&dir, now));
+        let entries = match &read {
+            Some(entries) => Some(entries),
+            None => {
+                let mark = activity::mark(&self.store, "claude");
+                let ask = || sessions::ask_claude_agents(config);
+                self.claude.get(mark, now, watched, false, ask)
+            }
+        };
+        let mut sessions = entries.map_or_else(Vec::new, |e| sessions::claude(e, now));
+        // Not CAMP's own question about the limits, which is a session too.
+        let own = self.store.path("inbox");
+        sessions.retain(|s| s.cwd.as_deref().map(Path::new) != Some(own.as_path()));
+        sessions
+    }
+
+    fn opencode_sessions(
+        &mut self,
+        config: &Config,
+        now: DateTime<Utc>,
+        watched: bool,
+    ) -> Vec<Session> {
+        let mark = activity::mark(&self.store, "opencode");
+        let ask = || Some(opencode::sessions(config, now));
+        self.opencode
+            .get(mark, now, watched, true, ask)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Titles are only read by someone looking. The first time the caller waits;
+    /// later the old titles stay up meanwhile.
     fn refresh_history(&mut self, config: &Config, now: DateTime<Utc>, watched: bool) {
-        let max_age = Duration::minutes(if watched { 1 } else { 10 });
         let first = self.history_at.is_none();
-        if self
-            .history_at
-            .is_some_and(|at| now >= at && now - at <= max_age)
-        {
+        let recent = |at| now >= at && now - at < WATCHED;
+        if !watched || self.history_at.is_some_and(recent) {
+            return;
+        }
+        // Only tools that were used since have anything new to say.
+        let mut ids = Vec::new();
+        for id in ingest::HOOKED.into_iter().filter(|id| config.enabled(id)) {
+            match activity::mark(&self.store, id) {
+                Some(mark) if self.history_marks.get(id) == Some(&mark) => {}
+                Some(mark) => {
+                    self.history_marks.insert(id, mark);
+                    ids.push(id);
+                }
+                None => ids.push(id),
+            }
+        }
+        if ids.is_empty() {
             return;
         }
         self.history_at = Some(now);
         let (config, history) = (config.clone(), self.history.clone());
         let work = std::thread::spawn(move || {
-            let fresh = sessions::history(&config);
+            let fresh = sessions::history(&config, &ids);
             history
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -225,40 +333,60 @@ impl Watcher {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::record::{Limit, Source};
+    use crate::record::Source;
 
     #[test]
-    fn polling_speeds_up_near_a_cap_and_backs_off_on_failure() {
+    fn limits_are_asked_again_only_once_they_have_aged() {
         let now = Utc::now();
-        let config = Config::default();
-        let mut record = ProviderRecord::new("codex", "Codex", Source::Cli, now);
-        record.limits.push(Limit {
-            key: "session".into(),
-            title: "Session".into(),
-            scope: None,
-            used: 0.2,
-            resets_at: None,
-        });
-        let mut schedule = Schedule::default();
-        let due = |s: &Schedule, r: &ProviderRecord, secs| {
-            s.is_due("codex", Some(r), &config, now + Duration::seconds(secs))
+        let mut limits = Freshness::default();
+        let mut codex = ProviderRecord::new("codex", "Codex", Source::Cli, now);
+        let stale = |limits: &Freshness, r: &ProviderRecord, secs| {
+            limits.is_stale(&r.id, Some(r), now + Duration::seconds(secs))
         };
-        assert!(!due(&schedule, &record, 600) && due(&schedule, &record, 900));
-        record.limits[0].used = 0.7;
-        assert!(!due(&schedule, &record, 170) && due(&schedule, &record, 180));
-        record.retry_soon = true;
-        assert!(due(&schedule, &record, 30));
-        schedule.failures.insert("codex", 2);
-        assert!(!due(&schedule, &record, 100) && due(&schedule, &record, 120));
+        assert!(limits.is_stale("codex", None, now));
+        assert!(!stale(&limits, &codex, 179) && stale(&limits, &codex, 180));
+        codex.retry_soon = true;
+        assert!(!stale(&limits, &codex, 29) && stale(&limits, &codex, 30));
 
-        // Claude is asked once its numbers are old, however new the record is.
+        // Claude goes by the age of its numbers, however new the record is, and
+        // what it pushed counts however long ago CAMP asked.
         let mut claude = ProviderRecord::new("claude", "Claude", Source::Hook, now);
-        let claude_due =
-            |r: &ProviderRecord| Schedule::default().is_due("claude", Some(r), &config, now);
-        assert!(claude_due(&claude));
+        assert!(stale(&limits, &claude, 0));
+        limits.asked("claude", now - Duration::hours(2));
         claude.limits_fetched_at = Some(now);
-        assert!(!claude_due(&claude));
+        assert!(!stale(&limits, &claude, 0));
         claude.limits_fetched_at = Some(now - Duration::hours(1));
-        assert!(claude_due(&claude));
+        assert!(stale(&limits, &claude, 0));
+        limits.asked("claude", now);
+        assert!(!stale(&limits, &claude, 0));
+    }
+
+    #[test]
+    fn a_tool_is_asked_again_only_when_there_is_reason_to() {
+        let start = Utc::now();
+        let mut kept = Kept::default();
+        let asked = std::cell::Cell::new(0);
+        let mut look = |mark, secs, watched, settle, answers: bool| {
+            let now = start + Duration::seconds(secs);
+            let got = kept.get(mark, now, watched, settle, || {
+                asked.set(asked.get() + 1);
+                answers.then_some(asked.get())
+            });
+            (asked.get(), got.copied())
+        };
+        assert_eq!(look(Some(1), 0, false, false, true), (1, Some(1)));
+        // Time alone is no reason while nobody is looking.
+        assert_eq!(look(Some(1), 3600, false, false, true), (1, Some(1)));
+        assert_eq!(look(Some(1), 3600, true, false, true), (2, Some(2)));
+        // A change that settles is asked about twice, then left alone.
+        assert_eq!(look(Some(2), 3612, false, true, true), (3, Some(3)));
+        assert_eq!(look(Some(2), 3624, false, true, true), (4, Some(4)));
+        assert_eq!(look(Some(2), 3636, false, true, true), (4, Some(4)));
+        // Silence keeps the last answer and is tried three times, no more.
+        for tries in 5..=7 {
+            assert_eq!(look(Some(3), 3650, false, false, false), (tries, Some(4)));
+        }
+        assert_eq!(look(Some(3), 3660, false, false, false), (7, Some(4)));
+        assert_eq!(look(Some(4), 3672, false, false, true), (8, Some(8)));
     }
 }

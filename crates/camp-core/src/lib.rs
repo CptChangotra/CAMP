@@ -1,5 +1,6 @@
 //! Shared logic for CAMP. No GUI or terminal dependencies live here.
 
+pub mod activity;
 pub mod alerts;
 pub mod config;
 pub mod engine;

@@ -166,9 +166,9 @@ A plan with no limits, such as an API key login, is `ok` with an empty `limits`.
 |---|---|
 | LIM-1 | MUST show, per window: title, usage meter, exact percentage and time until reset. Data age MUST be reachable (tooltip or detail view). |
 | LIM-2 | MUST auto-detect providers in use. The user can disable each; disabled ones are not checked. |
-| LIM-3 | Scheduled checks run every **15 min**, or every **3 min** while any window is within 15 points below an unreached cap. Claude also pushes data, and is asked only once that is older than the interval. |
-| LIM-4 | Opening the popover MAY trigger a check, but an answer under 15 s old MUST be reused. A manual refresh always asks. |
-| LIM-5 | When a provider cannot be reached at all (DNS, connection, timeout), set `retrySoon` and retry after 30 s, then back off. An error reply is an answer: wait for the next scheduled check and honour `Retry-After`. |
+| LIM-3 | Limits are **never checked on a timer**. CAMP asks once when it starts, then on a look (LIM-4), and for one agent when it notifies about that agent. Numbers under 3 min old are not asked for again. Claude also pushes data, which counts as fresh. |
+| LIM-4 | Pointing at the menu bar icon (macOS), opening the popover or running `camp` is a look, and checks numbers that have aged. A manual refresh always asks. |
+| LIM-5 | When a provider cannot be reached at all (DNS, connection, timeout), set `retrySoon`: the next look or notification may ask again after 30 s. An error reply is an answer, and `Retry-After` is honoured. |
 | LIM-6 | A failed check MUST keep the last good limits, marked stale with their age. After a 429, numbers under 15 min old still count as current. |
 | LIM-7 | A kept window whose reset time has passed becomes `used: 0`, `resetsAt: null`. It is not dropped. |
 | LIM-8 | Unknown MUST look unknown. Never show 0% for missing data. Pushed data always shows its age, because usage on other devices is not seen until the tool next reports. Estimates MUST be labelled `(est.)`. |
@@ -179,7 +179,7 @@ A plan with no limits, such as an API key login, is `ok` with an empty `limits`.
 
 | ID | Requirement |
 |---|---|
-| SRC-1 | A source MUST be documented by the vendor: its own CLI, a published API, or a hook, status line or plugin interface. |
+| SRC-1 | A source MUST be documented by the vendor: its own CLI, a published API, or a hook, status line or plugin interface. One exception, to save battery: Claude Code's per-session status files (section 7), with the documented command as the fallback. |
 | SRC-2 | CAMP MUST NOT read, store or send another tool's OAuth or session tokens, use browser cookies, or imitate an official client. |
 | SRC-3 | CAMP MUST identify itself honestly where a protocol asks, such as `clientInfo.name: "camp"`. |
 | SRC-4 | Before a provider ships, its doc MUST link the vendor page that documents the source and the terms checked, with the date. If terms are unclear, the provider does not ship. |
@@ -241,10 +241,11 @@ struct Session {
 | SES-5 | MUST use `Unknown` when state cannot be determined. Each harness doc MUST state the evidence for every state it reports. |
 | SES-6 | Subagents MUST roll up into their parent session. Resumed or forked sessions MUST NOT appear twice because of copied history. |
 | SES-7 | MUST read growing files from the last position, not from the start, and tolerate partial, huge or unfamiliar files. |
+| SES-8 | Starting a tool costs battery. CAMP MUST look at the modification times of its files first, and start it to ask about sessions only when one changed, or while the popover is open and the answer is a minute old. It reads no file's contents beyond the exception in SRC-1. Titles are fetched only on a look. |
 
 | Harness | Source of live state |
 |---|---|
-| Claude Code | [`claude agents --json --all`](https://code.claude.com/docs/en/agent-view), which Anthropic documents as the supported way to read session state. Map `status` `busy`, `waiting`, `idle` to Working, NeedsYou, Idle, and background `state` `blocked` to NeedsYou. |
+| Claude Code | `~/.claude/sessions/<pid>.json`, which Claude Code keeps for each open session and does not document. Read `status`, `waitingFor`, `name` and `cwd`, and skip processes that no longer run. If any file is not as expected, or a background agent is unfinished or finished within a day, ask [`claude agents --json --all`](https://code.claude.com/docs/en/agent-view) instead, the documented way. Map `status` `busy`, `waiting`, `idle` to Working, NeedsYou, Idle, and background `state` `blocked` to NeedsYou. |
 | Codex CLI | [Hooks](https://developers.openai.com/codex/hooks): `SessionStart`, `UserPromptSubmit`, `PermissionRequest`, `PostToolUse`, `Stop`, `Interrupt`, `SessionEnd`. For history and titles use the app-server's `thread/list`. Its runtime `status` covers threads loaded in that server, so do not expect it to describe a separate terminal. |
 | OpenCode | `opencode api session.active`, `session.permission.list` and `session.form.list`. Check `opencode service status` first: any other command starts the service. |
 | Copilot CLI | User-level [hooks](https://docs.github.com/en/copilot) file `~/.copilot/hooks/camp.json`; `Notification` events for permission and question prompts mean NeedsYou. Titles from `session.list`. |
@@ -351,7 +352,7 @@ The app sends notifications. `camp watch` sends them when the app is not running
 
 ## 12. Quality bar
 
-- **Performance targets:** popover opens in under 150 ms from records on disk; idle CPU under 1%; idle memory under 150 MB.
+- **Performance targets:** popover opens in under 150 ms from records on disk; idle CPU under 1%, counting the programs CAMP starts; 12-hour energy impact in Activity Monitor at most 5; idle memory under 150 MB.
 - **Shared contract tests, run for every provider:** fresh answer, reuse within 15 s, forced refresh, stale after failure, `retrySoon` when unreachable, elapsed window at zero, refused sign-in, account change, provider not in use. Hook installs are tested for wrapping, idempotence and clean removal.
 - **Untrusted input:** zero, negative, huge, `NaN` and wrong-type values skip that field or window, never the whole record.
 - **Fixtures** are sanitized. Alert rules use a fake clock. Tests make no live network calls.

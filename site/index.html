@@ -201,7 +201,7 @@ camp doctor            # what was found, and what is wrong</code></pre>
       <h2 id="features-title">And the rest.</h2>
       <ul class="rest">
         <li><b>Private</b> never reads your sign-in tokens or browser cookies</li>
-        <li><b>Official</b> uses only what each vendor documents</li>
+        <li><b>Official</b> asks each vendor’s own tools</li>
         <li><b>Setup</b> shows the exact change first, backs the file up, and can undo it</li>
         <li><b>Order</b> drag providers into the order you like</li>
         <li><b>Focus</b> lands on the exact tab in Ghostty, iTerm2, Terminal and tmux</li>
@@ -229,7 +229,7 @@ sudo apt install ./camp-*-linux-*.deb</code></pre><button type="button" class="c
     <section id="faq">
       <h2>Fair questions.</h2>
       <details><summary>Is it free?</summary><p>Yes. CAMP is free and open source under GPL-3.0.</p></details>
-      <details><summary>Does it touch my accounts?</summary><p>No. CAMP asks each tool through what its vendor documents, and never reads sign-in tokens or browser cookies. The one key it can use is an OpenCode Go key you enter yourself, which stays in your system’s keychain. <a href="https://github.com/CptChangotra/CAMP/blob/main/docs/providers.md">Every source is listed here</a>.</p></details>
+      <details><summary>Does it touch my accounts?</summary><p>No. CAMP asks each tool through what its vendor documents, and to save battery also reads the small status file Claude Code keeps for each session. It never reads sign-in tokens or browser cookies. The one key it can use is an OpenCode Go key you enter yourself, which stays in your system’s keychain. <a href="https://github.com/CptChangotra/CAMP/blob/main/docs/providers.md">Every source is listed here</a>.</p></details>
       <details><summary>Does it send my data anywhere?</summary><p>No accounts, no analytics, no servers. The only requests are the ones that ask your tools for their limits.</p></details>
       <details><summary>Do I have to set anything up?</summary><p>Codex, Copilot and Antigravity limits work once you are signed in to their command-line tools. Claude limits and some live sessions take one click under Settings → Connections.</p></details>
       <details><summary>Does it track API spending?</summary><p>No. CAMP shows the limits of your plans, not API bills.</p></details>

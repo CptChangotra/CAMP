@@ -162,6 +162,23 @@ const SHELLS: [&str; 11] = [
     "camp",
 ];
 
+/// When each of these processes started, in seconds since 1970, leaving out
+/// those that no longer run.
+pub fn started(pids: &[u32]) -> Option<std::collections::BTreeMap<u32, u64>> {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+    let mut system = System::new().ok()?;
+    let pids: Vec<_> = pids.iter().map(|p| Pid::from_u32(*p)).collect();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&pids),
+        false,
+        ProcessRefreshKind::nothing(),
+    );
+    let running = pids
+        .iter()
+        .filter_map(|pid| Some((pid.as_u32(), system.process(*pid)?.start_time())));
+    Some(running.collect())
+}
+
 /// The agent that ran this hook: the first caller that is not just a shell.
 pub fn calling_agent() -> Option<u32> {
     use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};

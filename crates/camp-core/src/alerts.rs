@@ -29,6 +29,8 @@ pub enum Kind {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Alert {
+    /// The id of the agent it is about.
+    pub provider: String,
     pub kind: Kind,
     pub title: String,
     pub body: String,
@@ -99,6 +101,7 @@ impl AlertState {
                     && now - at < Duration::hours(6)
                 {
                     alerts.push(Alert {
+                        provider: record.id.clone(),
                         kind: Kind::Reset,
                         title: format!("{name} limit reset"),
                         body: "Your quota is fresh again.".into(),
@@ -125,6 +128,7 @@ impl AlertState {
                     Some(seen) if seen != fetched => {
                         if config.notify_gifts {
                             alerts.push(Alert {
+                                provider: record.id.clone(),
                                 kind: Kind::Reset,
                                 title: format!("{name} reset early"),
                                 body: format!(
@@ -169,6 +173,7 @@ impl AlertState {
                         None => "No reset time was given.".into(),
                     };
                     alerts.push(Alert {
+                        provider: record.id.clone(),
                         kind: Kind::Limit,
                         title: if cap >= USED_UP {
                             format!("{name} limit used up")
@@ -205,6 +210,7 @@ impl AlertState {
             .or_default();
         if credits.available > known.available && config.notify_gifts {
             alerts.push(Alert {
+                provider: record.id.clone(),
                 kind: Kind::Reset,
                 title: format!("{}: free reset received", record.name),
                 body: format!("You have {} to use whenever you like.", credits.available),
@@ -219,6 +225,7 @@ impl AlertState {
             known.expiry_announced = Some(at);
             if config.notify_gifts {
                 alerts.push(Alert {
+                    provider: record.id.clone(),
                     kind: Kind::Limit,
                     title: format!("{}: free reset expires soon", record.name),
                     body: format!("Use it within {}.", duration(at - now)),
@@ -255,6 +262,7 @@ impl AlertState {
             if config.notify_needs_you {
                 let project = session.project.as_deref().unwrap_or("An agent");
                 alerts.push(Alert {
+                    provider: session.harness.clone(),
                     kind: Kind::NeedsYou,
                     title: format!("{project} needs you"),
                     body: format!(
@@ -304,6 +312,7 @@ impl AlertState {
                     if config.notify_done {
                         let project = session.project.as_deref().unwrap_or("An agent");
                         alerts.push(Alert {
+                            provider: session.harness.clone(),
                             kind: Kind::Done,
                             title: format!("✓ {project}"),
                             body: format!("{} finished.", crate::providers::name(&session.harness)),

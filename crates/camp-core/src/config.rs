@@ -46,7 +46,6 @@ pub struct Config {
     pub exclamation: bool,
     /// Local hours, e.g. `[22, 8]`.
     pub quiet_hours: Option<[u8; 2]>,
-    pub refresh_minutes: u32,
     pub disabled: Vec<String>,
     /// The number beside the tray icon: `closest`, `icon` for none, `average`
     /// for all weekly limits together, or a provider id for its weekly limit.
@@ -85,7 +84,6 @@ impl Default for Config {
             confetti: None,
             exclamation: true,
             quiet_hours: None,
-            refresh_minutes: 15,
             disabled: Vec::new(),
             menu_bar: "closest".into(),
             menu_bar_percent: true,

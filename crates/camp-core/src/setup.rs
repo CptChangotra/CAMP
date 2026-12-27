@@ -66,9 +66,7 @@ impl Tool {
             Tool::Claude => claude_dir()?.join("settings.json"),
             Tool::Codex => codex_dir()?.join("hooks.json"),
             // Copilot reads every file in this folder, so CAMP keeps its own.
-            Tool::Copilot => dir("COPILOT_HOME", ".copilot")?
-                .join("hooks")
-                .join("camp.json"),
+            Tool::Copilot => copilot_dir()?.join("hooks").join("camp.json"),
             Tool::Agy => crate::config::home()?.join(".gemini/config/hooks.json"),
         })
     }
@@ -78,8 +76,12 @@ pub fn claude_dir() -> Result<PathBuf> {
     dir("CLAUDE_CONFIG_DIR", ".claude")
 }
 
-fn codex_dir() -> Result<PathBuf> {
+pub fn codex_dir() -> Result<PathBuf> {
     dir("CODEX_HOME", ".codex")
+}
+
+pub fn copilot_dir() -> Result<PathBuf> {
+    dir("COPILOT_HOME", ".copilot")
 }
 
 fn dir(variable: &str, default: &str) -> Result<PathBuf> {

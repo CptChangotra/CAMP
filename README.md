@@ -191,13 +191,13 @@ disabled = ["agy"]
 
 ## Where the numbers come from
 
-CAMP uses only what each vendor documents: their own command-line tools, and one published API. It never reads another tool's sign-in tokens or your browser cookies. [docs/providers.md](docs/providers.md) lists every source and its limits.
+CAMP uses what each vendor documents: their own command-line tools, and one published API. The one exception saves battery: it reads the small status file Claude Code keeps for each session. It never reads another tool's sign-in tokens or your browser cookies. [docs/providers.md](docs/providers.md) lists every source and its limits.
 
 Nothing leaves your computer except those requests. There are no accounts, analytics or servers.
 
 ## Good to know
 
-- Claude's numbers update at once from a terminal, and otherwise at the next check or refresh, so CAMP shows how old they are.
+- Claude's numbers update at once from a terminal, and otherwise when you open the window, press refresh or get a notification, so CAMP shows how old they are.
 - Antigravity doesn't report when it waits for an approval, so that shows as working.
 - Clicking a session lands on the exact tab in Ghostty, iTerm2, Terminal and tmux. In other apps it brings the app forward. Most Wayland desktops don't allow switching windows; Hyprland and Sway do.
 - Confetti is off until you switch it on if you use Reduce Motion, and on Windows.

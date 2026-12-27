@@ -4,7 +4,7 @@ mod table;
 
 use anyhow::{Context, Result, bail};
 use camp_core::config::{Config, Resets};
-use camp_core::engine::{self, Schedule, Snapshot, Watcher};
+use camp_core::engine::{self, Freshness, Snapshot, Watcher};
 use camp_core::providers::{self, ALL};
 use camp_core::record::{ProviderRecord, Session, SessionState, Status};
 use camp_core::setup::{self, Tool};
@@ -247,7 +247,7 @@ fn refresh(store: &Store, config: &Config, only: Option<&str>, force: bool) {
     let mut due = if force {
         ALL.map(|(id, _)| id).to_vec()
     } else {
-        Schedule::default().due(store, config, Utc::now())
+        Freshness::default().stale(store, Utc::now(), |_| true)
     };
     due.retain(|id| only.is_none_or(|o| o == *id));
     engine::poll(store, config, &due);
@@ -552,18 +552,22 @@ fn watch(store: Store) -> Result<()> {
         .try_lock()
         .context("CAMP is already watching in another process")?;
     let mut watcher = Watcher::new(store.clone());
-    let mut schedule = Schedule::default();
+    let mut limits = Freshness::default();
+    // Everything once, then only the agents there is news about.
+    let mut about: Vec<String> = ALL.map(|(id, _)| id.into()).to_vec();
     eprintln!("Watching. Press Ctrl+C to stop.");
     loop {
         let config = Config::load()?;
-        let due = schedule.due(&store, &config, Utc::now());
+        let due = limits.stale(&store, Utc::now(), |id| about.iter().any(|a| a == id));
         engine::poll(&store, &config, &due);
         for id in due {
-            schedule.checked(id, &store, Utc::now());
+            limits.asked(id, Utc::now());
         }
         let now = Utc::now();
         let mut snapshot = watcher.snapshot(&config, now, false);
-        for alert in watcher.alerts(&mut snapshot, &config, now) {
+        let alerts = watcher.alerts(&mut snapshot, &config, now);
+        about = alerts.iter().map(|a| a.provider.clone()).collect();
+        for alert in alerts {
             println!(
                 "{}  {}. {}",
                 chrono::Local::now().format("%H:%M"),

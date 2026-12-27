@@ -6,22 +6,80 @@ use crate::opencode::iso;
 use crate::process;
 use crate::record::{Session, SessionState, epoch};
 use crate::rpc;
-use crate::store::Store;
+use crate::store::{Store, read_json};
 use chrono::{DateTime, Duration, Utc};
 use serde_json::{Value, json};
 use std::path::Path;
 
-pub fn claude(config: &Config, now: DateTime<Utc>) -> Vec<Session> {
+/// What `claude agents` would list, read from the file Claude Code keeps for
+/// each open session in `dir`, its settings folder, which saves starting it.
+/// These files are not documented, so `None` whenever one is not as expected,
+/// and for background agents, which only the command can speak for.
+pub fn claude_files(dir: &Path, now: DateTime<Utc>) -> Option<Value> {
+    only_old_jobs(&dir.join("jobs"), now)?;
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir.join("sessions")).ok()? {
+        let path = entry.ok()?.path();
+        if path.extension().is_none_or(|e| e != "json") {
+            continue;
+        }
+        let file: Value = read_json(&path)?;
+        let pid = u32::try_from(file["pid"].as_u64()?).ok()?;
+        let updated = file["updatedAt"].as_u64()? / 1000;
+        let known = ["busy", "idle", "waiting"];
+        let as_expected = file["kind"] == "interactive"
+            && file["status"].as_str().is_some_and(|s| known.contains(&s))
+            && file["sessionId"].is_string()
+            && file["cwd"].is_string();
+        if !as_expected {
+            return None;
+        }
+        files.push((pid, updated, file));
+    }
+    let pids: Vec<_> = files.iter().map(|(pid, ..)| *pid).collect();
+    let started = process::started(&pids)?;
+    // A killed session leaves its file, and its number may be in use again.
+    let open = files.into_iter().filter(|(pid, updated, _)| {
+        let start = started.get(pid);
+        start.is_some_and(|start| *start <= updated + 1)
+    });
+    Some(open.map(|(.., file)| file).collect())
+}
+
+/// `None` unless every background agent finished more than a day ago.
+fn only_old_jobs(jobs: &Path, now: DateTime<Utc>) -> Option<()> {
+    let Ok(entries) = std::fs::read_dir(jobs) else {
+        return Some(());
+    };
+    for entry in entries {
+        let path = entry.ok()?.path().join("state.json");
+        if !path.exists() {
+            continue;
+        }
+        let job: Value = read_json(&path)?;
+        let finished = matches!(job["state"].as_str(), Some("done" | "failed" | "stopped"));
+        if !finished || now - iso(&job["updatedAt"])? < Duration::days(1) {
+            return None;
+        }
+    }
+    Some(())
+}
+
+/// What `claude agents` lists. `None` when it did not answer.
+pub fn ask_claude_agents(config: &Config) -> Option<Value> {
     let Some(program) = process::find(config, "claude") else {
-        return Vec::new();
+        return Some(Value::Null);
     };
     let mut command = process::command(&program);
     command.args(["agents", "--json", "--all"]);
-    let Ok(out) = process::run(command, std::time::Duration::from_secs(10)) else {
-        return Vec::new();
-    };
-    let entries: Value = serde_json::from_str(&out.stdout).unwrap_or_default();
-    parse_claude(&entries, now, claude_activity)
+    let out = process::run(command, std::time::Duration::from_secs(10)).ok()?;
+    serde_json::from_str(&out.stdout)
+        .ok()
+        .filter(Value::is_array)
+}
+
+pub fn claude(entries: &Value, now: DateTime<Utc>) -> Vec<Session> {
+    parse_claude(entries, now, claude_activity)
 }
 
 pub fn parse_claude(
@@ -83,11 +141,11 @@ fn claude_activity(cwd: &str, id: &str) -> Option<DateTime<Utc>> {
 
 /// Recent sessions of the hooked tools, for titles. Slow enough to be asked
 /// rarely. Tools that do not answer are left out.
-pub fn history(config: &Config) -> Vec<(&'static str, Vec<Session>)> {
+pub fn history(config: &Config, ids: &[&'static str]) -> Vec<(&'static str, Vec<Session>)> {
     std::thread::scope(|scope| {
-        let asked: Vec<_> = ingest::HOOKED
-            .into_iter()
-            .filter(|id| config.enabled(id))
+        let asked: Vec<_> = ids
+            .iter()
+            .copied()
             .filter_map(|id| Some((id, process::find(config, id)?)))
             .map(|(id, program)| {
                 scope.spawn(move || {
@@ -275,6 +333,60 @@ pub fn one_line(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn claude_files_answer_only_when_as_expected() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |name: &str, value: Value| {
+            let path = dir.path().join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, value.to_string()).unwrap();
+        };
+        let now = Utc::now();
+        assert_eq!(claude_files(dir.path(), now), None);
+
+        let session = |pid: u32, status: &str, kind: &str| {
+            json!({"pid": pid, "sessionId": "a", "cwd": "/a/camp", "name": "Fix it", "kind": kind,
+                "status": status, "waitingFor": "permission prompt", "startedAt": 0,
+                "updatedAt": now.timestamp_millis()})
+        };
+        let here = std::process::id();
+        write("sessions/1.json", session(here, "waiting", "interactive"));
+        write(
+            "sessions/2.json",
+            session(u32::MAX - 1, "busy", "interactive"),
+        );
+        write("sessions/1.key", json!("never read"));
+        let listed = claude_files(dir.path(), now).unwrap();
+        let read = parse_claude(&listed, now, |_, _| None);
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[0].state, SessionState::NeedsYou);
+        assert_eq!(read[0].waiting_for.as_deref(), Some("permission prompt"));
+        assert_eq!(read[0].pid, Some(here));
+
+        // Anything unfamiliar is for the command to answer.
+        for odd in [
+            session(here, "dreaming", "interactive"),
+            session(here, "busy", "background"),
+            json!({"pid": here}),
+        ] {
+            write("sessions/3.json", odd);
+            assert_eq!(claude_files(dir.path(), now), None);
+        }
+        std::fs::remove_file(dir.path().join("sessions/3.json")).unwrap();
+
+        let job =
+            |state: &str, at: DateTime<Utc>| json!({"state": state, "updatedAt": at.to_rfc3339()});
+        write("jobs/x/state.json", job("done", now - Duration::days(2)));
+        assert!(claude_files(dir.path(), now).is_some());
+        for recent in [
+            job("done", now - Duration::hours(1)),
+            job("blocked", now - Duration::days(2)),
+        ] {
+            write("jobs/x/state.json", recent);
+            assert_eq!(claude_files(dir.path(), now), None);
+        }
+    }
 
     #[test]
     fn claude_states_map_and_sort() {

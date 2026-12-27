@@ -12,7 +12,7 @@ use crate::overlay::Effect;
 use anyhow::{Context, Result};
 use camp_core::alerts::Kind;
 use camp_core::config::{Config, Resets, Theme as ThemeChoice};
-use camp_core::engine::{self, Schedule, Snapshot, Watcher};
+use camp_core::engine::{self, Freshness, Snapshot, Watcher};
 use camp_core::providers::{self, ALL};
 use camp_core::record::{ProviderRecord, Session, SessionState, Status};
 use camp_core::setup::{self, Plan, Tool};
@@ -32,11 +32,23 @@ slint::include_modules!();
 
 const MAX_SESSIONS: usize = 6;
 
+/// Why the poller is woken: nothing else makes it ask for limits.
+enum Wake {
+    /// Ask every provider now.
+    Refresh,
+    /// Someone is looking, or about to.
+    Look,
+    /// A notification went out about this agent.
+    About(String),
+}
+
 /// What the background threads and the window share.
 #[derive(Default)]
 struct Shared {
     config: Mutex<Config>,
     visible: AtomicBool,
+    /// The pointer was on the icon, so the popover may open next.
+    peeked: AtomicBool,
     refreshing: AtomicBool,
     /// Tools found on this machine, looked up off the main thread.
     found: Mutex<Vec<&'static str>>,
@@ -124,7 +136,8 @@ fn main() -> Result<()> {
             popover.as_weak(),
             tray.as_weak(),
         );
-        move || watch_loop(&shared, store, &watcher_woken, &popover, &tray)
+        let ask = wake_poller.clone();
+        move || watch_loop(&shared, store, &watcher_woken, &ask, &popover, &tray)
     };
     let (ask_update, update_asked) = channel();
     let updater = {
@@ -148,6 +161,7 @@ fn main() -> Result<()> {
 
     connect_window(&popover, &tray, &shared, &wake_watcher, &wake_poller);
     connect_settings(&popover, &shared, &wake_watcher);
+    connect_hover(&shared, &wake_watcher, &wake_poller);
     connect_setup(&popover, store, &shared, &wake_watcher, &wake_poller);
 
     if tray_works {
@@ -221,7 +235,16 @@ fn test_alerts() {
             let _ = slint::invoke_from_event_loop(move || overlay::play(effect, || {}));
         }
         let (title, body) = (title.into(), body.into());
-        platform::notify(Alert { kind, title, body }, &config);
+        let provider = "codex".into();
+        platform::notify(
+            Alert {
+                provider,
+                kind,
+                title,
+                body,
+            },
+            &config,
+        );
         std::thread::sleep(Duration::from_secs(5));
     }
     let _ = slint::quit_event_loop();
@@ -239,35 +262,37 @@ fn lock(store: &Store) -> Option<camp_core::store::PollLock> {
 
 // ------------------------------------------------------------- background
 
-fn poll_loop(shared: &Shared, store: &Store, woken: &Receiver<()>, wake_watcher: &Sender<()>) {
-    let mut schedule = Schedule::default();
-    let mut forced = false;
+fn poll_loop(shared: &Shared, store: &Store, woken: &Receiver<Wake>, wake_watcher: &Sender<()>) {
+    let mut limits = Freshness::default();
+    // Once at the start, so the menu bar is right.
+    let mut wakes = vec![Wake::Look];
     loop {
         let config = shared.config.lock().unwrap().clone();
-        let due = if forced {
+        // Impatient clicks count once.
+        let due = if wakes.iter().any(|w| matches!(w, Wake::Refresh)) {
             ALL.map(|(id, _)| id).to_vec()
         } else {
-            schedule.due(store, &config, Utc::now())
+            limits.stale(store, Utc::now(), |id| {
+                wakes.iter().any(|wake| match wake {
+                    Wake::About(about) => about == id,
+                    Wake::Refresh | Wake::Look => true,
+                })
+            })
         };
         if !due.is_empty() {
             shared.refreshing.store(true, Relaxed);
             let _ = wake_watcher.send(());
             engine::poll(store, &config, &due);
             for id in due {
-                schedule.checked(id, store, Utc::now());
+                limits.asked(id, Utc::now());
             }
             shared.refreshing.store(false, Relaxed);
             let _ = wake_watcher.send(());
         }
-        forced = match woken.recv_timeout(Duration::from_secs(5)) {
-            Ok(()) => {
-                // Impatient clicks count once.
-                while woken.try_recv().is_ok() {}
-                true
-            }
-            Err(RecvTimeoutError::Timeout) => false,
-            Err(RecvTimeoutError::Disconnected) => return,
+        let Ok(first) = woken.recv() else {
+            return;
         };
+        wakes = std::iter::once(first).chain(woken.try_iter()).collect();
     }
 }
 
@@ -275,6 +300,7 @@ fn watch_loop(
     shared: &Shared,
     store: Store,
     woken: &Receiver<()>,
+    ask: &Sender<Wake>,
     popover: &slint::Weak<Popover>,
     tray: &slint::Weak<Tray>,
 ) {
@@ -287,6 +313,7 @@ fn watch_loop(
             .ok()
     };
     let mut seen = modified();
+    let mut on_screen = None;
     loop {
         // Follow changes made in the terminal or an editor.
         let latest = modified();
@@ -299,15 +326,21 @@ fn watch_loop(
         }
         let config = shared.config.lock().unwrap().clone();
         let visible = shared.visible.load(Relaxed);
+        let watched = shared.peeked.swap(false, Relaxed) || visible;
         let now = Utc::now();
-        let found: Vec<_> = providers::ALL
-            .into_iter()
-            .map(|(id, _)| id)
-            .filter(|id| process::find(&config, id).is_some())
-            .collect();
-        let connections = connections(&found, &config);
-        *shared.found.lock().unwrap() = found;
-        let mut snapshot = watcher.snapshot(&config, now, visible);
+        // Only an open popover lists what can be connected, and finding out
+        // means searching the disk.
+        let connections = (watched || shared.found.lock().unwrap().is_empty()).then(|| {
+            let found: Vec<_> = providers::ALL
+                .into_iter()
+                .map(|(id, _)| id)
+                .filter(|id| process::find(&config, id).is_some())
+                .collect();
+            let list = connections(&found, &config);
+            *shared.found.lock().unwrap() = found;
+            list
+        });
+        let mut snapshot = watcher.snapshot(&config, now, watched);
         for alert in watcher.alerts(&mut snapshot, &config, now) {
             let effect = match alert.kind {
                 Kind::Reset if wants_confetti(&config) => Some(Effect::Confetti),
@@ -320,6 +353,7 @@ fn watch_loop(
                 let popover = popover.clone();
                 let _ = slint::invoke_from_event_loop(move || play(effect, &popover));
             }
+            let _ = ask.send(Wake::About(alert.provider.clone()));
             platform::notify(alert, &config);
         }
         shared
@@ -328,17 +362,26 @@ fn watch_loop(
             .unwrap()
             .clone_from(&snapshot.sessions);
         let refreshing = shared.refreshing.load(Relaxed);
-        let (popover, tray) = (popover.clone(), tray.clone());
-        let shown = slint::invoke_from_event_loop(move || {
-            if let (Some(popover), Some(tray)) = (popover.upgrade(), tray.upgrade()) {
-                show_snapshot(&popover, &tray, &snapshot, &config);
-                popover.set_connections(model(connections));
-                popover.set_refreshing(refreshing);
-                popover.set_notifications_blocked(platform::BLOCKED.load(Relaxed));
+        let blocked = platform::BLOCKED.load(Relaxed);
+        // Drawing the icon costs more than all the rest, so while nobody is
+        // looking, only draw what differs.
+        let showing = (unaged(&snapshot), config.clone(), refreshing, blocked);
+        if watched || on_screen.as_ref() != Some(&showing) {
+            on_screen = Some(showing);
+            let (popover, tray) = (popover.clone(), tray.clone());
+            let shown = slint::invoke_from_event_loop(move || {
+                if let (Some(popover), Some(tray)) = (popover.upgrade(), tray.upgrade()) {
+                    show_snapshot(&popover, &tray, &snapshot, &config);
+                    if let Some(connections) = connections {
+                        popover.set_connections(model(connections));
+                    }
+                    popover.set_refreshing(refreshing);
+                    popover.set_notifications_blocked(blocked);
+                }
+            });
+            if shown.is_err() {
+                return;
             }
-        });
-        if shown.is_err() {
-            return;
         }
         let pause = Duration::from_secs(if visible { 3 } else { 12 });
         if let Err(RecvTimeoutError::Disconnected) = woken.recv_timeout(pause) {
@@ -346,6 +389,18 @@ fn watch_loop(
         }
         while woken.try_recv().is_ok() {}
     }
+}
+
+/// The snapshot without its clocks, which move while nothing else does.
+fn unaged(snapshot: &Snapshot) -> Snapshot {
+    let mut snapshot = snapshot.clone();
+    for record in &mut snapshot.records {
+        record.updated_at = Default::default();
+    }
+    for session in &mut snapshot.sessions {
+        session.last_activity = None;
+    }
+    snapshot
 }
 
 /// An effect takes the focus on some systems; an open popover gets it back.
@@ -568,12 +623,32 @@ fn show_connections(popover: &Popover, shared: &Shared) {
 
 // ------------------------------------------------------------ interaction
 
+/// Have everything in place by the time the icon is clicked.
+fn connect_hover(shared: &Arc<Shared>, wake_watcher: &Sender<()>, wake_poller: &Sender<Wake>) {
+    let (shared, wake, ask) = (shared.clone(), wake_watcher.clone(), wake_poller.clone());
+    let look = Rc::new(move || {
+        shared.peeked.store(true, Relaxed);
+        let _ = wake.send(());
+        let _ = ask.send(Wake::Look);
+    });
+    hover_when_there(look, 10);
+}
+
+/// The icon appears once the event loop has turned.
+fn hover_when_there(look: Rc<dyn Fn()>, tries: u32) {
+    slint::Timer::single_shot(Duration::from_millis(500), move || {
+        if !platform::on_hover(look.clone()) && tries > 1 {
+            hover_when_there(look, tries - 1);
+        }
+    });
+}
+
 fn connect_window(
     popover: &Popover,
     tray: &Tray,
     shared: &Arc<Shared>,
     wake_watcher: &Sender<()>,
-    wake_poller: &Sender<()>,
+    wake_poller: &Sender<Wake>,
 ) {
     // Clicking the icon of an open popover first takes its focus away, which
     // closes it; the click itself must then not open it again.
@@ -612,6 +687,7 @@ fn connect_window(
             wake_watcher.clone(),
             had_focus.clone(),
         );
+        let ask = wake_poller.clone();
         move || {
             if shared.visible.load(Relaxed) {
                 return close();
@@ -630,6 +706,7 @@ fn connect_window(
             // The answer may have changed in the system's settings.
             std::thread::spawn(platform::ask_permission);
             let _ = wake.send(());
+            let _ = ask.send(Wake::Look);
             show_connections(&popover, &shared);
             popover.set_launch_at_login(autostart::is_on());
             let _ = popover.show();
@@ -652,10 +729,18 @@ fn connect_window(
 
     popover.window().on_winit_window_event({
         let (close, weak) = (close.clone(), popover.as_weak());
+        let ask = wake_poller.clone();
         move |_, event| {
             // Debug builds can stay open for screenshots.
             let pinned = weak.upgrade().is_none_or(|p| p.get_standalone())
                 || (cfg!(debug_assertions) && std::env::var_os("CAMP_KEEP_OPEN").is_some());
+            // Without a tray the window stays open, and coming back to it is
+            // the only look there is.
+            if matches!(event, winit::event::WindowEvent::Focused(true))
+                && weak.upgrade().is_some_and(|p| p.get_standalone())
+            {
+                let _ = ask.send(Wake::Look);
+            }
             let left = match event {
                 winit::event::WindowEvent::Focused(now) => had_focus.replace(*now) && !now,
                 _ => false,
@@ -727,7 +812,7 @@ fn connect_window(
             if let Some(popover) = popover.upgrade() {
                 popover.set_refreshing(true);
             }
-            let _ = wake.send(());
+            let _ = wake.send(Wake::Refresh);
         }
     };
     popover.on_refresh(refresh.clone());
@@ -894,7 +979,7 @@ fn connect_setup(
     store: Store,
     shared: &Arc<Shared>,
     wake: &Sender<()>,
-    wake_poller: &Sender<()>,
+    wake_poller: &Sender<Wake>,
 ) {
     let pending = Rc::new(RefCell::new(None::<Plan>));
     popover.on_preview_connection({
@@ -973,7 +1058,7 @@ fn connect_setup(
             std::thread::spawn(move || {
                 let result = opencode::save_key(&key).and_then(|()| use_key(&shared, true));
                 if result.is_ok() {
-                    let _ = wake.send(());
+                    let _ = wake.send(Wake::Refresh);
                 }
                 let _ = weak.upgrade_in_event_loop(move |popover| {
                     popover.set_checking_key(false);
