@@ -767,7 +767,7 @@ export component Tray inherits SystemTrayIcon {
     title: percent;
     tooltip: "CAMP: " + summary;
     clicked => { root.open(); }
-    // On macOS a menu would replace the left click.
+    // On macOS a menu would replace the left click, so platform.rs shows its own.
     if root.has-menu: Menu {
         MenuItem { title: "Open CAMP"; activated => { root.open(); } }
         MenuItem { title: "Refresh"; activated => { root.refresh(); } }

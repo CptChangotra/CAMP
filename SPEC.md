@@ -315,6 +315,7 @@ The app sends notifications. `camp watch` sends them when the app is not running
 | UI-10 | The user chooses what the tray shows: the closest limit, just the icon, the average weekly limit, or one provider's weekly limit. |
 | UI-12 | Reset times read as the time left or as a local clock time. One setting covers the app and the CLI (`camp resets in`, `camp resets at`), and a running app MUST pick up changes to `config.toml`. |
 | UI-11 | The interface is set in the bundled JetBrains Mono Nerd Font. |
+| UI-13 | On macOS, a left click on the icon MUST open or close the popover, and a right click or Control-click MUST offer to open CAMP or quit it. |
 | UI-8 | First run MUST show what was detected and walk through the hooks each tool needs, following INT-1. |
 
 ## 10. CLI

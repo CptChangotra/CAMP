@@ -2,6 +2,14 @@
 
 All notable changes to **CAMP** are documented in this file.
 
+## [0.4.0] - 28-12-2026 (Build 2)
+
+### New
+- **Right-click the menu bar icon** on a Mac, or Control-click it, to open CAMP or quit it.
+
+### Fixed
+- **The window opens again** on a Mac. Moving the pointer off the menu bar icon raised an error inside CAMP, after which the window stopped appearing and the refresh button could stay dimmed.
+
 ## [0.4.0] - 27-12-2026
 
 ### Changed

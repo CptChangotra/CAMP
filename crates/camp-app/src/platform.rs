@@ -81,14 +81,15 @@ pub struct Spot {
 mod imp {
     use super::*;
     use objc2::rc::Retained;
-    use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
+    use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, sel};
     use objc2_app_kit::{
-        NSApplication, NSApplicationActivationOptions, NSEvent, NSRunningApplication, NSScreen,
-        NSTrackingArea, NSTrackingAreaOptions, NSWindowCollectionBehavior, NSWorkspace,
+        NSApplication, NSApplicationActivationOptions, NSButton, NSEvent, NSEventMask,
+        NSEventModifierFlags, NSEventType, NSMenu, NSMenuItem, NSRunningApplication, NSScreen,
+        NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindowCollectionBehavior, NSWorkspace,
     };
-    use objc2_foundation::{NSObject, NSRect};
+    use objc2_foundation::{NSObject, NSPoint, NSRect, NSString};
     use slint::winit_030::winit::dpi::LogicalPosition;
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
 
     thread_local! {
         /// The app that had the keyboard before the popover took it.
@@ -180,27 +181,46 @@ mod imp {
             fn mouse_entered(&self, _: &NSEvent) {
                 (self.ivars().0)();
             }
+
+            // A tracking area that reports one reports both, and a message
+            // left unanswered throws, after which CAMP no longer draws.
+            #[unsafe(method(mouseExited:))]
+            fn mouse_exited(&self, _: &NSEvent) {}
         }
     );
 
-    /// Calls `then` each time the pointer comes over the menu bar icon, at no
-    /// cost in between. `false` while there is no icon yet.
-    pub fn on_hover(then: Rc<dyn Fn()>) -> bool {
-        let Some(mtm) = MainThreadMarker::new() else {
-            return false;
-        };
-        let Some(view) = NSApplication::sharedApplication(mtm)
+    /// The window AppKit keeps the menu bar icon in.
+    fn icon_view(mtm: MainThreadMarker) -> Option<Retained<NSView>> {
+        NSApplication::sharedApplication(mtm)
             .windows()
             .iter()
             .find(|w| w.class().name().to_bytes() == b"NSStatusBarWindow")
             .and_then(|w| w.contentView())
-        else {
+    }
+
+    /// The part of it that takes the clicks.
+    fn button_in(view: Retained<NSView>) -> Option<Retained<NSButton>> {
+        match view.downcast::<NSButton>() {
+            Ok(button) => Some(button),
+            Err(view) => view.subviews().iter().find_map(button_in),
+        }
+    }
+
+    /// Calls `look` each time the pointer comes over the menu bar icon, at no
+    /// cost in between, and lets a right click reach the icon's action too.
+    /// `false` while there is no icon yet.
+    pub fn watch_icon(look: Rc<dyn Fn()>) -> bool {
+        let Some(mtm) = MainThreadMarker::new() else {
             return false;
         };
-        let hover = Hover::alloc(mtm).set_ivars(HoverIvars(then));
+        let Some(view) = icon_view(mtm) else {
+            return false;
+        };
+        let hover = Hover::alloc(mtm).set_ivars(HoverIvars(look));
         // SAFETY: NSObject's init, on an object just allocated.
         let hover: Retained<Hover> = unsafe { objc2::msg_send![super(hover), init] };
-        // SAFETY: the owner answers mouseEntered:, the one message asked for.
+        // SAFETY: the owner answers mouseEntered: and mouseExited:, which are
+        // what these options send.
         let area = unsafe {
             NSTrackingArea::initWithRect_options_owner_userInfo(
                 NSTrackingArea::alloc(),
@@ -215,7 +235,79 @@ mod imp {
         view.addTrackingArea(&area);
         // The area does not hold on to its owner, and the icon lasts as long as CAMP.
         std::mem::forget(hover);
+        if let Some(button) = button_in(view) {
+            button.sendActionOn(NSEventMask::LeftMouseUp | NSEventMask::RightMouseUp);
+        }
         true
+    }
+
+    /// Whether the click on the icon now being handled asks for its menu.
+    pub fn menu_click() -> bool {
+        MainThreadMarker::new()
+            .and_then(|mtm| NSApplication::sharedApplication(mtm).currentEvent())
+            .is_some_and(|event| match event.r#type() {
+                NSEventType::RightMouseUp => true,
+                NSEventType::LeftMouseUp => event
+                    .modifierFlags()
+                    .contains(NSEventModifierFlags::Control),
+                _ => false,
+            })
+    }
+
+    struct PickedIvars(Cell<isize>);
+
+    objc2::define_class!(
+        // SAFETY: NSObject asks nothing of its subclasses, and Picked has no Drop.
+        #[unsafe(super = NSObject)]
+        #[thread_kind = MainThreadOnly]
+        #[ivars = PickedIvars]
+        struct Picked;
+
+        impl Picked {
+            #[unsafe(method(pick:))]
+            fn pick(&self, item: &NSMenuItem) {
+                self.ivars().0.set(item.tag());
+            }
+        }
+    );
+
+    /// Shows the icon's menu, waits until it closes, and does what was picked.
+    pub fn menu(open: impl FnOnce(), quit: impl FnOnce()) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let picked = Picked::alloc(mtm).set_ivars(PickedIvars(Cell::new(0)));
+        // SAFETY: NSObject's init, on an object just allocated.
+        let picked: Retained<Picked> = unsafe { objc2::msg_send![super(picked), init] };
+        let menu = NSMenu::new(mtm);
+        for (tag, title) in [(1, "Open CAMP"), (2, "Quit CAMP")] {
+            let item = NSMenuItem::new(mtm);
+            item.setTitle(&NSString::from_str(title));
+            item.setTag(tag);
+            // SAFETY: the target answers pick:, and outlives the menu.
+            unsafe {
+                item.setTarget(Some(&picked));
+                item.setAction(Some(sel!(pick:)));
+            }
+            menu.addItem(&item);
+        }
+        // Just under the bar, in line with the icon's left edge. A menu bar
+        // manager may show the icon elsewhere, and then the pointer will do.
+        let screens = NSScreen::screens(mtm).to_vec();
+        let at = anchor(mtm, &screens).map_or_else(NSEvent::mouseLocation, |(middle, screen)| {
+            let area = screen.visibleFrame();
+            NSPoint::new(middle - 17.0, area.origin.y + area.size.height - 4.0)
+        });
+        // The click may have just closed the popover, which is about to hand
+        // the keyboard back and would take the menu with it.
+        let before = BEFORE.take();
+        menu.popUpMenuPositioningItem_atLocation_inView(None, at, None);
+        BEFORE.set(before);
+        match picked.ivars().0.get() {
+            1 => open(),
+            2 => quit(),
+            _ => give_back(),
+        }
     }
 
     /// Every winit window takes the keyboard when it appears. An effect is
@@ -283,6 +375,19 @@ mod imp {
             && NSApplication::sharedApplication(mtm).isActive()
         {
             before.activateWithOptions(NSApplicationActivationOptions::empty());
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use objc2::ClassType;
+
+        #[test]
+        fn the_hover_watcher_answers_all_its_tracking_area_sends() {
+            for message in [sel!(mouseEntered:), sel!(mouseExited:)] {
+                assert!(Hover::class().instance_method(message).is_some());
+            }
         }
     }
 }
@@ -396,12 +501,19 @@ mod imp {
     pub fn give_back() {}
 
     /// Their trays say nothing about the pointer; opening has to do.
-    pub fn on_hover(_: Rc<dyn Fn()>) -> bool {
+    pub fn watch_icon(_: Rc<dyn Fn()>) -> bool {
         true
     }
+
+    /// Their trays show a menu on a right click by themselves.
+    pub fn menu_click() -> bool {
+        false
+    }
+
+    pub fn menu(_: impl FnOnce(), _: impl FnOnce()) {}
 }
 
-pub use imp::{give_back, on_hover, place, show, spot};
+pub use imp::{give_back, menu, menu_click, place, show, spot, watch_icon};
 
 #[cfg(target_os = "macos")]
 pub use imp::never_focus_effects;

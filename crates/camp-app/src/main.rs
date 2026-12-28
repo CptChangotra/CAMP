@@ -161,7 +161,7 @@ fn main() -> Result<()> {
 
     connect_window(&popover, &tray, &shared, &wake_watcher, &wake_poller);
     connect_settings(&popover, &shared, &wake_watcher);
-    connect_hover(&shared, &wake_watcher, &wake_poller);
+    connect_icon(&shared, &wake_watcher, &wake_poller);
     connect_setup(&popover, store, &shared, &wake_watcher, &wake_poller);
 
     if tray_works {
@@ -624,21 +624,21 @@ fn show_connections(popover: &Popover, shared: &Shared) {
 // ------------------------------------------------------------ interaction
 
 /// Have everything in place by the time the icon is clicked.
-fn connect_hover(shared: &Arc<Shared>, wake_watcher: &Sender<()>, wake_poller: &Sender<Wake>) {
+fn connect_icon(shared: &Arc<Shared>, wake_watcher: &Sender<()>, wake_poller: &Sender<Wake>) {
     let (shared, wake, ask) = (shared.clone(), wake_watcher.clone(), wake_poller.clone());
     let look = Rc::new(move || {
         shared.peeked.store(true, Relaxed);
         let _ = wake.send(());
         let _ = ask.send(Wake::Look);
     });
-    hover_when_there(look, 10);
+    watch_when_there(look, 10);
 }
 
 /// The icon appears once the event loop has turned.
-fn hover_when_there(look: Rc<dyn Fn()>, tries: u32) {
+fn watch_when_there(look: Rc<dyn Fn()>, tries: u32) {
     slint::Timer::single_shot(Duration::from_millis(500), move || {
-        if !platform::on_hover(look.clone()) && tries > 1 {
-            hover_when_there(look, tries - 1);
+        if !platform::watch_icon(look.clone()) && tries > 1 {
+            watch_when_there(look, tries - 1);
         }
     });
 }
@@ -679,25 +679,15 @@ fn connect_window(
         }
     });
 
-    tray.on_open({
-        let (popover, shared, close, wake, had_focus) = (
+    let open = Rc::new({
+        let (popover, shared, wake, had_focus) = (
             popover.as_weak(),
             shared.clone(),
-            close.clone(),
             wake_watcher.clone(),
             had_focus.clone(),
         );
         let ask = wake_poller.clone();
         move || {
-            if shared.visible.load(Relaxed) {
-                return close();
-            }
-            if closed_at
-                .get()
-                .is_some_and(|at| at.elapsed() < Duration::from_millis(300))
-            {
-                return;
-            }
             let Some(popover) = popover.upgrade() else {
                 return;
             };
@@ -724,6 +714,31 @@ fn connect_window(
                     });
                 }
             });
+        }
+    });
+
+    tray.on_open({
+        let (shared, close) = (shared.clone(), close.clone());
+        move || {
+            // A right click on a Mac. Other trays bring their own menu.
+            if platform::menu_click() {
+                let show = || {
+                    if !shared.visible.load(Relaxed) {
+                        open();
+                    }
+                };
+                return platform::menu(show, || drop(slint::quit_event_loop()));
+            }
+            if shared.visible.load(Relaxed) {
+                return close();
+            }
+            if closed_at
+                .get()
+                .is_some_and(|at| at.elapsed() < Duration::from_millis(300))
+            {
+                return;
+            }
+            open();
         }
     });
 
