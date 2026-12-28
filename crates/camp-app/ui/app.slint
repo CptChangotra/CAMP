@@ -65,7 +65,7 @@ component Pressable {
 
 component IconButton inherits Pressable {
     in property <string> commands;
-    in property <bool> spinning;
+    in property <bool> muted;
     width: 26px;
     height: 26px;
     icon := Path {
@@ -78,8 +78,8 @@ component IconButton inherits Pressable {
         stroke-width: 1.6px;
         stroke-line-cap: round;
         stroke-line-join: round;
-        opacity: root.spinning ? 0.35 : 1;
-        animate opacity { duration: 200ms; }
+        opacity: root.muted ? 0.35 : 1;
+        animate opacity { duration: 100ms; }
     }
 }
 
@@ -341,7 +341,6 @@ export component Popover inherits Window {
     in property <bool> attention;
     // No tray to live in: an ordinary window instead of a popover.
     in property <bool> standalone;
-    in property <bool> refreshing;
     in property <[ProviderCard]> providers;
     in property <[SessionRow]> sessions;
     in property <int> hidden-sessions;
@@ -396,6 +395,17 @@ export component Popover inherits Window {
     callback set-resets-at(bool);
     callback refresh();
     callback dismiss();
+    // The refresh button dims for a moment, to show the press was taken.
+    property <bool> just-refreshed;
+    function refresh-now() {
+        root.just-refreshed = true;
+        root.refresh();
+    }
+    Timer {
+        interval: 500ms;
+        running: root.just-refreshed;
+        triggered => { root.just-refreshed = false; }
+    }
     callback quit();
     callback resized();
     callback preview-connection(string);
@@ -425,7 +435,7 @@ export component Popover inherits Window {
                 if (root.page == 0) { root.dismiss(); } else { root.page = 0; }
                 return accept;
             }
-            if (event.text == "r" && root.page == 0) { root.refresh(); return accept; }
+            if (event.text == "r" && root.page == 0) { root.refresh-now(); return accept; }
             if (event.text == "," && event.modifiers.control) { root.page = 1; return accept; }
             if (event.text == "q" && event.modifiers.control) { root.quit(); return accept; }
             reject
@@ -458,9 +468,9 @@ export component Popover inherits Window {
                     }
                     if root.page == 0: IconButton {
                         label: "Refresh";
-                        spinning: root.refreshing;
                         commands: "M20 11 A8 8 0 1 0 18 17 M20 5 L20 11 L14 11";
-                        clicked => { root.refresh(); }
+                        muted: root.just-refreshed;
+                        clicked => { root.refresh-now(); }
                     }
                     if root.page == 0: IconButton {
                         label: "Settings";

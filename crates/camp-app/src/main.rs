@@ -49,7 +49,6 @@ struct Shared {
     visible: AtomicBool,
     /// The pointer was on the icon, so the popover may open next.
     peeked: AtomicBool,
-    refreshing: AtomicBool,
     /// Tools found on this machine, looked up off the main thread.
     found: Mutex<Vec<&'static str>>,
     sessions: Mutex<Vec<Session>>,
@@ -280,13 +279,10 @@ fn poll_loop(shared: &Shared, store: &Store, woken: &Receiver<Wake>, wake_watche
             })
         };
         if !due.is_empty() {
-            shared.refreshing.store(true, Relaxed);
-            let _ = wake_watcher.send(());
             engine::poll(store, &config, &due);
             for id in due {
                 limits.asked(id, Utc::now());
             }
-            shared.refreshing.store(false, Relaxed);
             let _ = wake_watcher.send(());
         }
         let Ok(first) = woken.recv() else {
@@ -361,11 +357,10 @@ fn watch_loop(
             .lock()
             .unwrap()
             .clone_from(&snapshot.sessions);
-        let refreshing = shared.refreshing.load(Relaxed);
         let blocked = platform::BLOCKED.load(Relaxed);
         // Drawing the icon costs more than all the rest, so while nobody is
         // looking, only draw what differs.
-        let showing = (unaged(&snapshot), config.clone(), refreshing, blocked);
+        let showing = (unaged(&snapshot), config.clone(), blocked);
         if watched || on_screen.as_ref() != Some(&showing) {
             on_screen = Some(showing);
             let (popover, tray) = (popover.clone(), tray.clone());
@@ -375,7 +370,6 @@ fn watch_loop(
                     if let Some(connections) = connections {
                         popover.set_connections(model(connections));
                     }
-                    popover.set_refreshing(refreshing);
                     popover.set_notifications_blocked(blocked);
                 }
             });
@@ -643,6 +637,11 @@ fn watch_when_there(look: Rc<dyn Fn()>, tries: u32) {
     });
 }
 
+/// Debug builds can stay open for screenshots.
+fn kept_open() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("CAMP_KEEP_OPEN").is_some()
+}
+
 fn connect_window(
     popover: &Popover,
     tray: &Tray,
@@ -663,6 +662,7 @@ fn connect_window(
             if let Some(popover) = popover.upgrade()
                 && shared.visible.swap(false, Relaxed)
             {
+                platform::unwatch_outside();
                 let _ = popover.hide();
                 popover.set_page(0);
                 popover.set_error("".into());
@@ -701,16 +701,29 @@ fn connect_window(
             popover.set_launch_at_login(autostart::is_on());
             let _ = popover.show();
             fit(&popover);
-            let popover = popover.as_weak();
-            // The native window exists only once the event loop has turned.
-            slint::Timer::single_shot(Duration::ZERO, move || {
-                if let Some(popover) = popover.upgrade() {
-                    fit(&popover);
-                    popover.window().with_winit_window(|window| {
-                        if !popover.get_standalone() {
-                            platform::place(window);
+            let (popover, shared) = (popover.as_weak(), shared.clone());
+            // Each opening builds the native window anew, and some turns of the
+            // event loop go by before it is there.
+            let _ = slint::spawn_local(async move {
+                let Some(popover) = popover.upgrade() else {
+                    return;
+                };
+                if popover.window().winit_window().await.is_err() || !shared.visible.load(Relaxed) {
+                    return;
+                }
+                fit(&popover);
+                popover.window().with_winit_window(|window| {
+                    if !popover.get_standalone() {
+                        platform::place(window);
+                    }
+                    platform::show(window);
+                });
+                if !popover.get_standalone() && !kept_open() {
+                    let popover = popover.as_weak();
+                    platform::watch_outside(move || {
+                        if let Some(popover) = popover.upgrade() {
+                            popover.invoke_dismiss();
                         }
-                        platform::show(window);
                     });
                 }
             });
@@ -746,9 +759,7 @@ fn connect_window(
         let (close, weak) = (close.clone(), popover.as_weak());
         let ask = wake_poller.clone();
         move |_, event| {
-            // Debug builds can stay open for screenshots.
-            let pinned = weak.upgrade().is_none_or(|p| p.get_standalone())
-                || (cfg!(debug_assertions) && std::env::var_os("CAMP_KEEP_OPEN").is_some());
+            let pinned = weak.upgrade().is_none_or(|p| p.get_standalone()) || kept_open();
             // Without a tray the window stays open, and coming back to it is
             // the only look there is.
             if matches!(event, winit::event::WindowEvent::Focused(true))
@@ -822,11 +833,8 @@ fn connect_window(
     });
 
     let refresh = {
-        let (popover, wake) = (popover.as_weak(), wake_poller.clone());
+        let wake = wake_poller.clone();
         move || {
-            if let Some(popover) = popover.upgrade() {
-                popover.set_refreshing(true);
-            }
             let _ = wake.send(Wake::Refresh);
         }
     };

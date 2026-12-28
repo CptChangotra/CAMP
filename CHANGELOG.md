@@ -2,6 +2,14 @@
 
 All notable changes to **CAMP** are documented in this file.
 
+## [0.4.0] - 28-12-2026 (Build 3)
+
+### Fixed
+- **Left click opens the window again** on a Mac. From the second opening on, the window could be built behind the app in front, where it stayed invisible. Build 2 did not fix this.
+
+### Changed
+- **The refresh button dims for half a second** after a press, not for as long as the numbers take to arrive.
+
 ## [0.4.0] - 28-12-2026 (Build 2)
 
 ### New

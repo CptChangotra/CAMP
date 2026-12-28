@@ -80,16 +80,21 @@ pub struct Spot {
 #[cfg(target_os = "macos")]
 mod imp {
     use super::*;
+    use block2::RcBlock;
     use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
     use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, sel};
     use objc2_app_kit::{
         NSApplication, NSApplicationActivationOptions, NSButton, NSEvent, NSEventMask,
         NSEventModifierFlags, NSEventType, NSMenu, NSMenuItem, NSRunningApplication, NSScreen,
-        NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindowCollectionBehavior, NSWorkspace,
+        NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow, NSWindowCollectionBehavior,
+        NSWorkspace,
     };
     use objc2_foundation::{NSObject, NSPoint, NSRect, NSString};
     use slint::winit_030::winit::dpi::LogicalPosition;
+    use slint::winit_030::winit::window::WindowLevel;
     use std::cell::{Cell, RefCell};
+    use std::ptr::NonNull;
 
     thread_local! {
         /// The app that had the keyboard before the popover took it.
@@ -359,9 +364,52 @@ mod imp {
         {
             BEFORE.set(Some(front));
         }
+        // Slint forgets this when it builds the window again, and macOS may
+        // refuse the activation below. On the ordinary level the popover would
+        // then open behind the app in front, never be drawn, and stay see-through.
+        window.set_window_level(WindowLevel::AlwaysOnTop);
         #[allow(deprecated)]
         app.activateIgnoringOtherApps(true);
         window.focus_window();
+    }
+
+    thread_local! {
+        static OUTSIDE: Cell<Option<Retained<AnyObject>>> = const { Cell::new(None) };
+    }
+
+    /// A popover that macOS did not give the keyboard cannot lose it, so watch
+    /// for the click in another app as well.
+    pub fn watch_outside(then: impl Fn() + 'static) {
+        unwatch_outside();
+        // It can be told of a click on the popover itself as well.
+        let block = RcBlock::new(move |_: NonNull<NSEvent>| {
+            if !camp_at(NSEvent::mouseLocation()) {
+                then();
+            }
+        });
+        let mask =
+            NSEventMask::LeftMouseDown | NSEventMask::RightMouseDown | NSEventMask::OtherMouseDown;
+        OUTSIDE.set(NSEvent::addGlobalMonitorForEventsMatchingMask_handler(
+            mask, &block,
+        ));
+    }
+
+    /// Whether a click at this spot would land on one of CAMP's windows.
+    fn camp_at(spot: NSPoint) -> bool {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return false;
+        };
+        let number = NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(spot, 0, mtm);
+        NSApplication::sharedApplication(mtm)
+            .windowWithWindowNumber(number)
+            .is_some()
+    }
+
+    pub fn unwatch_outside() {
+        if let Some(monitor) = OUTSIDE.take() {
+            // SAFETY: what adding the monitor returned, and removed only once.
+            unsafe { NSEvent::removeMonitor(&monitor) };
+        }
     }
 
     /// CAMP stays the active app after its window is gone, which leaves the one
@@ -511,9 +559,16 @@ mod imp {
     }
 
     pub fn menu(_: impl FnOnce(), _: impl FnOnce()) {}
+
+    /// On these, losing the focus says it all.
+    pub fn watch_outside(_: impl Fn() + 'static) {}
+
+    pub fn unwatch_outside() {}
 }
 
-pub use imp::{give_back, menu, menu_click, place, show, spot, watch_icon};
+pub use imp::{
+    give_back, menu, menu_click, place, show, spot, unwatch_outside, watch_icon, watch_outside,
+};
 
 #[cfg(target_os = "macos")]
 pub use imp::never_focus_effects;
