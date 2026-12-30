@@ -172,7 +172,13 @@ mod imp {
         })
     }
 
-    struct HoverIvars(Rc<dyn Fn()>);
+    /// A pointer on its way to another icon is gone again sooner than this.
+    const REST: std::time::Duration = std::time::Duration::from_millis(150);
+
+    struct HoverIvars {
+        look: Rc<dyn Fn()>,
+        resting: slint::Timer,
+    }
 
     objc2::define_class!(
         // SAFETY: NSObject asks nothing of its subclasses, and Hover has no Drop.
@@ -184,13 +190,17 @@ mod imp {
         impl Hover {
             #[unsafe(method(mouseEntered:))]
             fn mouse_entered(&self, _: &NSEvent) {
-                (self.ivars().0)();
+                let HoverIvars { look, resting } = self.ivars();
+                let look = look.clone();
+                resting.start(slint::TimerMode::SingleShot, REST, move || look());
             }
 
             // A tracking area that reports one reports both, and a message
             // left unanswered throws, after which CAMP no longer draws.
             #[unsafe(method(mouseExited:))]
-            fn mouse_exited(&self, _: &NSEvent) {}
+            fn mouse_exited(&self, _: &NSEvent) {
+                self.ivars().resting.stop();
+            }
         }
     );
 
@@ -211,7 +221,7 @@ mod imp {
         }
     }
 
-    /// Calls `look` each time the pointer comes over the menu bar icon, at no
+    /// Calls `look` each time the pointer rests on the menu bar icon, at no
     /// cost in between, and lets a right click reach the icon's action too.
     /// `false` while there is no icon yet.
     pub fn watch_icon(look: Rc<dyn Fn()>) -> bool {
@@ -221,7 +231,10 @@ mod imp {
         let Some(view) = icon_view(mtm) else {
             return false;
         };
-        let hover = Hover::alloc(mtm).set_ivars(HoverIvars(look));
+        let hover = Hover::alloc(mtm).set_ivars(HoverIvars {
+            look,
+            resting: slint::Timer::default(),
+        });
         // SAFETY: NSObject's init, on an object just allocated.
         let hover: Retained<Hover> = unsafe { objc2::msg_send![super(hover), init] };
         // SAFETY: the owner answers mouseEntered: and mouseExited:, which are

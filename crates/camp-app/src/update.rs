@@ -13,6 +13,8 @@ use std::time::{Duration, SystemTime};
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 const RETRY: Duration = Duration::from_secs(60 * 60);
+/// How often to see whether a check is due, or the settings have changed.
+const PAUSE: Duration = Duration::from_secs(5 * 60);
 /// The file CAMP last tried to install by itself, so it tries each one once.
 const TRIED: &str = "update.json";
 
@@ -148,7 +150,7 @@ pub fn run(shared: &Shared, store: &Store, asked: &Receiver<()>, popover: &slint
             }
         }
 
-        clicked = match asked.recv_timeout(Duration::from_secs(30)) {
+        clicked = match asked.recv_timeout(PAUSE) {
             Ok(()) => true,
             Err(RecvTimeoutError::Timeout) => false,
             Err(RecvTimeoutError::Disconnected) => return,

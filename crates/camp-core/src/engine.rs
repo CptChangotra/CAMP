@@ -7,7 +7,7 @@ use crate::config::Config;
 use crate::ingest;
 use crate::opencode;
 use crate::providers::{self, ALL};
-use crate::record::{ProviderRecord, Session};
+use crate::record::{ProviderRecord, Session, Status};
 use crate::sessions;
 use crate::setup;
 use crate::store::{Store, read_json, write_json};
@@ -50,11 +50,31 @@ pub fn poll(store: &Store, config: &Config, ids: &[&str]) {
 /// notification, and never on a timer: every ask starts a tool.
 #[derive(Default)]
 pub struct Freshness {
-    asked: BTreeMap<&'static str, DateTime<Utc>>,
+    asked: BTreeMap<&'static str, Asked>,
+}
+
+#[derive(Clone, Copy)]
+struct Asked {
+    at: DateTime<Utc>,
+    /// The tool's files just before.
+    mark: Option<u64>,
+}
+
+/// Why a provider's limits are wanted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reason {
+    /// Someone is about to read them.
+    Look,
+    /// A notification went out about this agent.
+    News,
 }
 
 /// Numbers younger than this are not asked for again.
 const FRESH: Duration = Duration::minutes(3);
+/// The same, when asking would hardly tell anything new.
+const RESTED: Duration = Duration::minutes(15);
+/// This close to a cap, a notification asks as soon as a look does.
+const NEAR: f64 = 0.15;
 /// The same, after the provider could not be reached.
 const RETRY: Duration = Duration::seconds(30);
 
@@ -63,17 +83,63 @@ impl Freshness {
     pub fn stale(
         &self,
         store: &Store,
+        config: &Config,
         now: DateTime<Utc>,
-        wanted: impl Fn(&str) -> bool,
+        wanted: impl Fn(&str) -> Option<Reason>,
     ) -> Vec<&'static str> {
         ALL.into_iter()
             .map(|(id, _)| id)
-            .filter(|id| wanted(id) && self.is_stale(id, store.record(id).as_ref(), now))
+            .filter(|id| {
+                wanted(id).is_some_and(|reason| {
+                    let record = store.record(id);
+                    let wait = self.wait(store, config, id, record.as_ref(), reason);
+                    self.is_stale(id, record.as_ref(), now, wait)
+                })
+            })
             .collect()
     }
 
-    fn is_stale(&self, id: &str, record: Option<&ProviderRecord>, now: DateTime<Utc>) -> bool {
-        let asked = self.asked.get(id).copied();
+    /// How old the numbers may get before they are asked for again.
+    fn wait(
+        &self,
+        store: &Store,
+        config: &Config,
+        id: &str,
+        record: Option<&ProviderRecord>,
+        reason: Reason,
+    ) -> Duration {
+        let Some(record) = record else {
+            return FRESH;
+        };
+        if record.retry_soon {
+            return RETRY;
+        }
+        // Without numbers there is something to wait for, such as a sign-in.
+        if record.status != Status::Ok || record.limits.is_empty() {
+            return FRESH;
+        }
+        let rested = match reason {
+            Reason::News => !near_cap(record, config),
+            // Claude's files stay as they are through a long turn.
+            Reason::Look => !providers::pushes(id) && self.unused(store, id),
+        };
+        if rested { RESTED } else { FRESH }
+    }
+
+    /// Whether the tool has done nothing on this machine since it was asked.
+    fn unused(&self, store: &Store, id: &str) -> bool {
+        let before = self.asked.get(id).and_then(|asked| asked.mark);
+        before.is_some() && before == activity::mark(store, id)
+    }
+
+    fn is_stale(
+        &self,
+        id: &str,
+        record: Option<&ProviderRecord>,
+        now: DateTime<Utc>,
+        wait: Duration,
+    ) -> bool {
+        let asked = self.asked.get(id).map(|asked| asked.at);
         let last = match record {
             None => asked,
             // Claude also pushes its numbers, and its record is saved whenever
@@ -81,18 +147,30 @@ impl Freshness {
             Some(r) if providers::pushes(id) => asked.max(r.limits_fetched_at),
             Some(r) => asked.or(Some(r.updated_at)),
         };
-        let wait = if record.is_some_and(|r| r.retry_soon) {
-            RETRY
-        } else {
-            FRESH
-        };
         // A clock that went back counts as aged.
         last.is_none_or(|at| now < at || now - at >= wait)
     }
 
-    pub fn asked(&mut self, id: &'static str, now: DateTime<Utc>) {
-        self.asked.insert(id, now);
+    /// Ask these, and remember when.
+    pub fn poll(&mut self, store: &Store, config: &Config, ids: &[&'static str]) {
+        // Work done while the tool is being asked is news for the next time.
+        let marks: Vec<_> = ids.iter().map(|id| activity::mark(store, id)).collect();
+        poll(store, config, ids);
+        let at = Utc::now();
+        for (id, mark) in ids.iter().zip(marks) {
+            self.asked.insert(id, Asked { at, mark });
+        }
     }
+}
+
+/// Whether a limit may soon pass a cap the user wants to hear about.
+fn near_cap(record: &ProviderRecord, config: &Config) -> bool {
+    config.notify_caps
+        && record.limits.iter().any(|limit| {
+            let caps = config.caps_for(&record.id, &limit.key);
+            caps.iter()
+                .any(|cap| limit.used < *cap && cap - limit.used <= NEAR)
+        })
 }
 
 /// Everything there is to show, plus what is worth interrupting for.
@@ -339,26 +417,79 @@ mod tests {
     fn limits_are_asked_again_only_once_they_have_aged() {
         let now = Utc::now();
         let mut limits = Freshness::default();
-        let mut codex = ProviderRecord::new("codex", "Codex", Source::Cli, now);
+        let codex = ProviderRecord::new("codex", "Codex", Source::Cli, now);
         let stale = |limits: &Freshness, r: &ProviderRecord, secs| {
-            limits.is_stale(&r.id, Some(r), now + Duration::seconds(secs))
+            limits.is_stale(&r.id, Some(r), now + Duration::seconds(secs), FRESH)
         };
-        assert!(limits.is_stale("codex", None, now));
+        let asked = |at| Asked { at, mark: None };
+        assert!(limits.is_stale("codex", None, now, FRESH));
         assert!(!stale(&limits, &codex, 179) && stale(&limits, &codex, 180));
-        codex.retry_soon = true;
-        assert!(!stale(&limits, &codex, 29) && stale(&limits, &codex, 30));
 
         // Claude goes by the age of its numbers, however new the record is, and
         // what it pushed counts however long ago CAMP asked.
         let mut claude = ProviderRecord::new("claude", "Claude", Source::Hook, now);
         assert!(stale(&limits, &claude, 0));
-        limits.asked("claude", now - Duration::hours(2));
+        limits
+            .asked
+            .insert("claude", asked(now - Duration::hours(2)));
         claude.limits_fetched_at = Some(now);
         assert!(!stale(&limits, &claude, 0));
         claude.limits_fetched_at = Some(now - Duration::hours(1));
         assert!(stale(&limits, &claude, 0));
-        limits.asked("claude", now);
+        limits.asked.insert("claude", asked(now));
         assert!(!stale(&limits, &claude, 0));
+    }
+
+    #[test]
+    fn limits_rest_longer_when_there_is_little_to_learn() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path().into()).unwrap();
+        let mut config = Config::default();
+        let now = Utc::now();
+        let mut limits = Freshness::default();
+        let mut record = ProviderRecord::new("claude", "Claude", Source::Hook, now);
+        let wait = |limits: &Freshness, config: &Config, r: &ProviderRecord, reason| {
+            limits.wait(&store, config, &r.id, Some(r), reason)
+        };
+        // Nothing to show yet: the next message or sign-in may change that.
+        assert_eq!(wait(&limits, &config, &record, Reason::News), FRESH);
+
+        record.limits.push(crate::record::Limit {
+            key: "session".into(),
+            title: "Session".into(),
+            scope: None,
+            used: 0.5,
+            resets_at: None,
+        });
+        assert_eq!(wait(&limits, &config, &record, Reason::News), RESTED);
+        assert_eq!(wait(&limits, &config, &record, Reason::Look), FRESH);
+        // The default caps are 80% and 95%.
+        for (used, expected) in [(0.64, RESTED), (0.66, FRESH), (0.9, FRESH), (0.96, RESTED)] {
+            record.limits[0].used = used;
+            assert_eq!(wait(&limits, &config, &record, Reason::News), expected);
+        }
+        record.limits[0].used = 0.9;
+        config.notify_caps = false;
+        assert_eq!(wait(&limits, &config, &record, Reason::News), RESTED);
+        record.retry_soon = true;
+        assert_eq!(wait(&limits, &config, &record, Reason::News), RETRY);
+
+        // A look asks a tool sooner once it has been used. What its hooks told
+        // CAMP counts, so this test needs no files of the tool itself.
+        record.retry_soon = false;
+        record.id = "codex".into();
+        for (mark, expected) in [(None, FRESH), (Some(1), FRESH)] {
+            limits.asked.insert("codex", Asked { at: now, mark });
+            assert_eq!(wait(&limits, &config, &record, Reason::Look), expected);
+        }
+        if let mark @ Some(_) = activity::mark(&store, "codex") {
+            limits.asked.insert("codex", Asked { at: now, mark });
+            assert_eq!(wait(&limits, &config, &record, Reason::Look), RESTED);
+            let inbox = store.inbox("codex-sessions");
+            std::fs::create_dir_all(&inbox).unwrap();
+            std::fs::write(inbox.join("a.json"), "{}").unwrap();
+            assert_eq!(wait(&limits, &config, &record, Reason::Look), FRESH);
+        }
     }
 
     #[test]

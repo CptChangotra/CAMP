@@ -2,6 +2,12 @@
 
 All notable changes to **CAMP** are documented in this file.
 
+## [0.4.0] - 30-12-2026 (Build 4)
+
+### Changed
+- **Easier still on the battery**: CAMP starts your agents' tools less often. Moving the pointer across the menu bar icon no longer checks limits; resting on it does. An agent you haven't used since the last check is checked again after 15 minutes instead of 3.
+- **Notifications check limits less often** while you are far from a cap: at most every 15 minutes for each agent. Within 15 points of a cap it stays at 3 minutes. The refresh button always checks.
+
 ## [0.4.0] - 28-12-2026 (Build 3)
 
 ### Fixed

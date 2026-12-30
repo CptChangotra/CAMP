@@ -12,7 +12,7 @@ use crate::overlay::Effect;
 use anyhow::{Context, Result};
 use camp_core::alerts::Kind;
 use camp_core::config::{Config, Resets, Theme as ThemeChoice};
-use camp_core::engine::{self, Freshness, Snapshot, Watcher};
+use camp_core::engine::{Freshness, Reason, Snapshot, Watcher};
 use camp_core::providers::{self, ALL};
 use camp_core::record::{ProviderRecord, Session, SessionState, Status};
 use camp_core::setup::{self, Plan, Tool};
@@ -271,18 +271,18 @@ fn poll_loop(shared: &Shared, store: &Store, woken: &Receiver<Wake>, wake_watche
         let due = if wakes.iter().any(|w| matches!(w, Wake::Refresh)) {
             ALL.map(|(id, _)| id).to_vec()
         } else {
-            limits.stale(store, Utc::now(), |id| {
-                wakes.iter().any(|wake| match wake {
-                    Wake::About(about) => about == id,
-                    Wake::Refresh | Wake::Look => true,
-                })
+            let looked = wakes.iter().any(|w| matches!(w, Wake::Look));
+            limits.stale(store, &config, Utc::now(), |id| {
+                let news = |w: &Wake| matches!(w, Wake::About(about) if about == id);
+                if looked {
+                    Some(Reason::Look)
+                } else {
+                    wakes.iter().any(news).then_some(Reason::News)
+                }
             })
         };
         if !due.is_empty() {
-            engine::poll(store, &config, &due);
-            for id in due {
-                limits.asked(id, Utc::now());
-            }
+            limits.poll(store, &config, &due);
             let _ = wake_watcher.send(());
         }
         let Ok(first) = woken.recv() else {

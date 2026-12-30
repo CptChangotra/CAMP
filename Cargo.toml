@@ -10,7 +10,7 @@ rust-version = "1.95"
 
 [workspace.metadata]
 # Counts releases of the same version. scripts/release.sh sets it.
-build = 3
+build = 4
 
 [workspace.dependencies]
 camp-core = { path = "crates/camp-core" }

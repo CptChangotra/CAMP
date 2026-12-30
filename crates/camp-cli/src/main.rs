@@ -4,7 +4,7 @@ mod table;
 
 use anyhow::{Context, Result, bail};
 use camp_core::config::{Config, Resets};
-use camp_core::engine::{self, Freshness, Snapshot, Watcher};
+use camp_core::engine::{self, Freshness, Reason, Snapshot, Watcher};
 use camp_core::providers::{self, ALL};
 use camp_core::record::{ProviderRecord, Session, SessionState, Status};
 use camp_core::setup::{self, Tool};
@@ -247,7 +247,7 @@ fn refresh(store: &Store, config: &Config, only: Option<&str>, force: bool) {
     let mut due = if force {
         ALL.map(|(id, _)| id).to_vec()
     } else {
-        Freshness::default().stale(store, Utc::now(), |_| true)
+        Freshness::default().stale(store, config, Utc::now(), |_| Some(Reason::Look))
     };
     due.retain(|id| only.is_none_or(|o| o == *id));
     engine::poll(store, config, &due);
@@ -555,14 +555,15 @@ fn watch(store: Store) -> Result<()> {
     let mut limits = Freshness::default();
     // Everything once, then only the agents there is news about.
     let mut about: Vec<String> = ALL.map(|(id, _)| id.into()).to_vec();
+    let mut reason = Reason::Look;
     eprintln!("Watching. Press Ctrl+C to stop.");
     loop {
         let config = Config::load()?;
-        let due = limits.stale(&store, Utc::now(), |id| about.iter().any(|a| a == id));
-        engine::poll(&store, &config, &due);
-        for id in due {
-            limits.asked(id, Utc::now());
-        }
+        let due = limits.stale(&store, &config, Utc::now(), |id| {
+            about.iter().any(|a| a == id).then_some(reason)
+        });
+        limits.poll(&store, &config, &due);
+        reason = Reason::News;
         let now = Utc::now();
         let mut snapshot = watcher.snapshot(&config, now, false);
         let alerts = watcher.alerts(&mut snapshot, &config, now);
