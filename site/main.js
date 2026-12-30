@@ -137,6 +137,52 @@ const actions = [
   ["questions", go("faq")],
   ["open GitHub", () => { location.href = "https://github.com/CptChangotra/CAMP"; }],
 ];
+// Once the page scrolls, the header folds to its icon in the corner. It opens in place when the pointer comes near,
+// or on keyboard focus or a tap.
+const header = $("header"), nav = header.querySelector("nav");
+let openWidth = 0, hovered = false, tapped = false;
+const fold = () => {
+  const past = scrollY > 40; // a small nudge is enough; no need to leave the hero first
+  header.classList.toggle("folded", past && !hovered && !tapped && !header.querySelector(":focus-visible"));
+  header.style.setProperty("--shift", past ? "0px" : `${(openWidth - header.clientWidth) / 2}px`);
+};
+const measure = () => {
+  header.classList.remove("dock", "ready", "folded");
+  openWidth = nav.offsetWidth;
+  header.style.setProperty("--open", `${openWidth}px`);
+  header.classList.add("dock");
+  fold();
+  nav.offsetWidth; // settle the first position before transitions switch on
+  header.classList.add("ready");
+};
+addEventListener("pointermove", event => {
+  if (event.pointerType !== "mouse") return;
+  // Generous reach: 90px around the pill, or around the whole header once it is open.
+  const reach = 90, box = header.getBoundingClientRect();
+  const width = header.classList.contains("folded") ? 49 : openWidth;
+  const near = header.classList.contains("dock") && event.clientY < box.bottom + reach && event.clientX > box.right - width - reach;
+  if (near !== hovered) { hovered = near; fold(); }
+}, { passive: true });
+document.documentElement.addEventListener("pointerleave", () => { hovered = false; fold(); });
+header.addEventListener("focusin", fold);
+header.addEventListener("focusout", () => setTimeout(fold));
+header.addEventListener("click", event => {
+  if (!header.classList.contains("folded")) return;
+  event.preventDefault();
+  event.stopPropagation();
+  tapped = true;
+  fold();
+}, true);
+addEventListener("pointerdown", event => { if (!header.contains(event.target)) { tapped = false; fold(); } });
+addEventListener("scroll", () => { tapped = false; fold(); }, { passive: true });
+addEventListener("resize", measure);
+// Dock only once the header's fonts are in, so the width is measured once. This also waits for the rest
+// of this script, which shows the ⌘K button. Until then the header is centred by the normal page flow.
+const dock = () => Promise.all([400, 700, 800].map(weight => document.fonts.load(`${weight} 13px "JetBrains Mono"`))).then(measure, measure);
+// Waiting for "load" as well makes sure the stylesheet is applied: measured unstyled, the header spans the window.
+if (document.readyState === "complete") dock();
+else addEventListener("load", dock);
+
 // The header's install button goes to the nearer terminal for the visitor's system, which glows gold once it is in view.
 const installButton = $("header nav a.button");
 if (installButton) {

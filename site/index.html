@@ -6,7 +6,7 @@
   <title>CAMP - All your coding agents. One menu bar.</title>
   <meta name="description" content="See how much of every limit is left and which coding agent needs you. Claude, Codex, Copilot, OpenCode and Antigravity in one menu bar app, with a CLI. Free and open source.">
   <meta name="author" content="Vaasu Changotra">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#0a0a0a">
   <meta name="color-scheme" content="dark">
   <link rel="canonical" href="https://cptchangotra.github.io/CAMP/">
   <link rel="icon" type="image/png" href="assets/favicon.png">
@@ -52,10 +52,10 @@
       <div class="intro">
         <p class="eyebrow">free · open source · native</p>
         <h1><span class="line"><span class="word"><span style="--i:0">Five</span></span> <span class="word"><span style="--i:1">agents.</span></span></span> <span class="line"><span class="word"><span style="--i:2">Five</span></span> <span class="word"><span style="--i:3">limits.</span></span></span> <span class="line"><span class="word"><span style="--i:4">One</span></span> <span class="word"><span style="--i:5">menu</span></span> <span class="word"><span style="--i:6">bar.</span></span></span></h1>
-        <p class="sub"><strong>Central Agent Management Platform</strong><br>All your Agents, side by side.<br><strong>CAMP</strong> shows how much is left, and <strong>notifies</strong> you the moment an agent needs you.</p>
+        <p class="sub">Central Agent Management Platform.<br><strong>CAMP</strong> shows how much is left of every plan, and tells you the moment an agent needs you.</p>
         <div class="cta">
           <div id="hero-install" class="code term-code">
-            <div class="bar os" role="group" aria-label="Your system"><button type="button" data-os="mac" aria-pressed="true">macOS</button><button type="button" data-os="linux" aria-pressed="false">Linux</button><button type="button" data-os="windows" aria-pressed="false">Windows</button></div>
+            <div class="bar os"><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i><div role="group" aria-label="Your system"><button type="button" data-os="mac" aria-pressed="true">macOS</button><button type="button" data-os="linux" aria-pressed="false">Linux</button><button type="button" data-os="windows" aria-pressed="false">Windows</button></div></div>
             <div class="panels">
             <div class="code-body" data-panel="mac"><pre><span class="brew-comment">// requires <a href="https://brew.sh/">Homebrew</a></span>
 <code id="hero-brew">brew trust --cask cptchangotra/tap/camp
@@ -108,7 +108,8 @@ sudo apt install ./camp-*-linux-*.deb</code></pre><button type="button" class="c
         <div class="steps">
           <article class="step" data-step="needs-you"><h3>It taps your shoulder.</h3><p>An agent stops to ask you something. The robot pops up by your menu bar, with a notification and a sound. Click the session to jump to its window.</p></article>
           <article class="step" data-step="limits"><h3>Every limit, side by side.</h3><p>Session, weekly and monthly usage for all five tools, and when each one resets. The agents that are working sit right below.</p></article>
-          <article class="step" data-step="terminal"><h3>Live in the terminal?</h3><p>Type <code>camp</code>. The same numbers, the same sessions, the same robot. The tables fit themselves to your window.</p></article>
+          <article class="step" data-step="terminal"><h3>Or just type camp.</h3><p>The same numbers, the same sessions, the same robot. The tables fit themselves to your window.</p></article>
+          <article class="step" data-step="number"><h3>Pick your number.</h3><p>The menu bar shows the closest limit, one provider’s, your weekly average, or just the robot. Resets read as time left or time of day.</p></article>
           <article class="step" data-step="confetti"><h3>Quota’s back. Confetti.</h3><p>CAMP tells you when a limit you were close to resets, or when you get a free reset. The confetti is optional. The joy is not.</p></article>
           <article class="step" data-step="alerts"><h3>Your sounds. Your rules.</h3><p>Choose a sound for limits, one for resets and one for an agent that needs you. Or none at all.</p></article>
         </div>
@@ -117,6 +118,7 @@ sudo apt install ./camp-*-linux-*.deb</code></pre><button type="button" class="c
             <figure class="shot" data-shot="needs-you"><img src="assets/needs-you.webp" width="1600" height="1000" alt="A robot and a notification both say that api-server needs you, above a terminal running camp." loading="lazy" decoding="async"></figure>
             <figure class="shot" data-shot="limits"><img src="assets/limits.webp" width="1600" height="1000" alt="The CAMP popover open under the macOS menu bar, listing limits for Claude, Codex, Copilot and Antigravity." loading="lazy" decoding="async"></figure>
             <figure class="shot" data-shot="terminal"><img src="assets/terminal.webp" width="1600" height="1000" alt="The camp command printing limits and sessions as tables, with a green ASCII robot beside them." loading="lazy" decoding="async"></figure>
+            <figure class="shot" data-shot="number"><img src="assets/menubar.webp" width="1600" height="1000" alt="CAMP’s settings under the menu bar: theme, which limit the menu bar shows, its percentage, and how resets are shown." loading="lazy" decoding="async"></figure>
             <figure class="shot" data-shot="confetti"><img src="assets/confetti.webp" width="1600" height="1000" alt="Confetti falls over the desktop next to a notification that the Claude weekly limit reset." loading="lazy" decoding="async"></figure>
             <figure class="shot" data-shot="alerts"><img src="assets/alerts.webp" width="1600" height="1000" alt="The alerts part of CAMP’s settings, with a sound picker for limits, resets, waiting agents and finished work." loading="lazy" decoding="async"></figure>
           </div>
@@ -126,8 +128,8 @@ sudo apt install ./camp-*-linux-*.deb</code></pre><button type="button" class="c
     </section>
 
     <section id="cli" aria-labelledby="cli-title">
-      <h2 id="cli-title">Your Agents CAMP<br>in the Terminal</h2>
-      <p class="lead"><code>camp</code> comes with the app. Its robot shows how your agents are doing, and looks happy when one is done. Try its moods, and see resets as time left or as a clock time. Your choice applies in the app too.</p>
+      <h2 id="cli-title">Live in<br>the terminal?</h2>
+      <p class="lead"><code>camp</code> comes with the app. Same numbers, same sessions, same robot. Try its moods, and see resets as time left or as a clock time.</p>
       <div class="moods" role="group" aria-label="Robot mood"><button type="button" data-mood="working" aria-pressed="true">working</button><button type="button" data-mood="needs" aria-pressed="false">needs you</button><button type="button" data-mood="done" aria-pressed="false">done</button><button type="button" data-mood="quiet" aria-pressed="false">all quiet</button></div>
       <div class="moods" role="group" aria-label="How resets are shown"><button type="button" data-resets="in" aria-pressed="false">resets in</button><button type="button" data-resets="at" aria-pressed="true">resets at</button></div>
       <div class="code term-code camp-term">
@@ -202,7 +204,8 @@ camp doctor            # what was found, and what is wrong</code></pre>
       <ul class="rest">
         <li><b>Private</b> never reads your sign-in tokens or browser cookies</li>
         <li><b>Official</b> asks each vendor’s own tools</li>
-        <li><b>Setup</b> shows the exact change first, backs the file up, and can undo it</li>
+        <li><b>Battery</b> checks limits when you are about to read them, not on a timer</li>
+        <li><b>Updates</b> installs new releases by itself, or asks first</li>
         <li><b>Order</b> drag providers into the order you like</li>
         <li><b>Focus</b> lands on the exact tab in Ghostty, iTerm2, Terminal and tmux</li>
         <li><b>Shells</b> completions for zsh, bash, fish and PowerShell</li>
@@ -230,10 +233,10 @@ sudo apt install ./camp-*-linux-*.deb</code></pre><button type="button" class="c
       <h2>Fair questions.</h2>
       <details><summary>Is it free?</summary><p>Yes. CAMP is free and open source under GPL-3.0.</p></details>
       <details><summary>Does it touch my accounts?</summary><p>No. CAMP asks each tool through what its vendor documents, and to save battery also reads the small status file Claude Code keeps for each session. It never reads sign-in tokens or browser cookies. The one key it can use is an OpenCode Go key you enter yourself, which stays in your system’s keychain. <a href="https://github.com/CptChangotra/CAMP/blob/main/docs/providers.md">Every source is listed here</a>.</p></details>
-      <details><summary>Does it send my data anywhere?</summary><p>No accounts, no analytics, no servers. The only requests are the ones that ask your tools for their limits.</p></details>
+      <details><summary>Does it send my data anywhere?</summary><p>No accounts, no analytics, no servers. CAMP asks your tools for their limits, and asks GitHub whether there is a newer release. You can switch the update check off with <code>check_updates = false</code> in its config file.</p></details>
       <details><summary>Do I have to set anything up?</summary><p>Codex, Copilot and Antigravity limits work once you are signed in to their command-line tools. Claude limits and some live sessions take one click under Settings → Connections.</p></details>
       <details><summary>Does it track API spending?</summary><p>No. CAMP shows the limits of your plans, not API bills.</p></details>
-      <details><summary>Is anything missing?</summary><p>Claude’s numbers only update while you use Claude Code, so CAMP shows how old they are. Antigravity doesn’t say when it waits for an approval, so that shows as working.</p></details>
+      <details><summary>Is anything missing?</summary><p>Claude’s numbers update at once from a terminal, and otherwise when you open the window, press refresh or get a notification, so CAMP shows how old they are. Antigravity doesn’t say when it waits for an approval, so that shows as working.</p></details>
       <details><summary>Who makes this?</summary><p>CAMP is built by <a href="https://cptchangotra.github.io">Vaasu Changotra</a>. It is not affiliated with the companies whose tools it shows.</p></details>
       <details><summary>How do I report a bug or help?</summary><p>Open an issue or a pull request on <a href="https://github.com/CptChangotra/CAMP/issues">GitHub</a>. Trying CAMP on a real Windows PC helps most.</p></details>
     </section>
