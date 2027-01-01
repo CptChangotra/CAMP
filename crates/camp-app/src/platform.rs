@@ -8,6 +8,14 @@ use std::rc::Rc;
 
 pub const WIDTH: f64 = 396.0;
 
+/// A pointer on its way to another icon is gone again sooner than this.
+#[cfg(any(target_os = "macos", windows))]
+const REST: std::time::Duration = std::time::Duration::from_millis(150);
+
+#[cfg(windows)]
+#[path = "hover_windows.rs"]
+mod hover;
+
 /// Stock GNOME, for one, has no place for tray icons.
 #[cfg(target_os = "linux")]
 pub fn has_tray() -> bool {
@@ -171,9 +179,6 @@ mod imp {
             below: false,
         })
     }
-
-    /// A pointer on its way to another icon is gone again sooner than this.
-    const REST: std::time::Duration = std::time::Duration::from_millis(150);
 
     struct HoverIvars {
         look: Rc<dyn Fn()>,
@@ -561,7 +566,15 @@ mod imp {
     /// These systems hand the keyboard back by themselves.
     pub fn give_back() {}
 
-    /// Their trays say nothing about the pointer; opening has to do.
+    /// Calls `look` each time the pointer rests on the tray icon. `false`
+    /// while there is no icon yet.
+    #[cfg(windows)]
+    pub fn watch_icon(look: Rc<dyn Fn()>) -> bool {
+        super::hover::watch(look, REST)
+    }
+
+    /// Linux trays say nothing about the pointer; opening has to do.
+    #[cfg(target_os = "linux")]
     pub fn watch_icon(_: Rc<dyn Fn()>) -> bool {
         true
     }

@@ -167,7 +167,7 @@ A plan with no limits, such as an API key login, is `ok` with an empty `limits`.
 | LIM-1 | MUST show, per window: title, usage meter, exact percentage and time until reset. Data age MUST be reachable (tooltip or detail view). |
 | LIM-2 | MUST auto-detect providers in use. The user can disable each; disabled ones are not checked. |
 | LIM-3 | Limits are **never checked on a timer**. CAMP asks once when it starts, then on a look (LIM-4), and for one agent when it notifies about that agent. Numbers under 3 min old are not asked for again, or under 15 min when there is little to learn: on a look, if the tool has not been used on this machine since (not for Claude, whose files stand still through a long turn); on a notification, unless a limit is within 15 points below a cap. Claude also pushes data, which counts as fresh. |
-| LIM-4 | Resting the pointer on the menu bar icon for 150 ms (macOS), opening the popover or running `camp` is a look, and checks numbers that have aged. A manual refresh always asks. |
+| LIM-4 | Resting the pointer on the menu bar icon for 150 ms (macOS and Windows; Linux trays do not report the pointer), opening the popover or running `camp` is a look, and checks numbers that have aged. A manual refresh always asks. |
 | LIM-5 | When a provider cannot be reached at all (DNS, connection, timeout), set `retrySoon`: the next look or notification may ask again after 30 s. An error reply is an answer, and `Retry-After` is honoured. |
 | LIM-6 | A failed check MUST keep the last good limits, marked stale with their age. After a 429, numbers under 15 min old still count as current. |
 | LIM-7 | A kept window whose reset time has passed becomes `used: 0`, `resetsAt: null`. It is not dropped. |
