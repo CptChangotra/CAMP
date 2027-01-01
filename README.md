@@ -97,7 +97,13 @@ The tray icon needs a desktop with StatusNotifier support, such as KDE, Xfce or 
 
 ### Windows
 
-Run the `setup.exe` from [Releases](https://github.com/CptChangotra/CAMP/releases). It installs for your user only, without an administrator prompt. If the Microsoft Visual C++ runtime is missing, it offers to download it. SmartScreen may warn about an unknown publisher, because the installer isn't signed.
+Paste this in a terminal:
+
+```powershell
+winget install CptChangotra.CAMP
+```
+
+Or run the `setup.exe` from [Releases](https://github.com/CptChangotra/CAMP/releases). Either way, it installs for your user only, without an administrator prompt. If the Microsoft Visual C++ runtime is missing, it offers to download it. SmartScreen may warn about an unknown publisher, because the installer isn't signed.
 
 > The Windows version has only been tested under Wine so far. If something looks off on a real PC, please [open an issue](https://github.com/CptChangotra/CAMP/issues).
 
