@@ -123,11 +123,9 @@ if (!still && "IntersectionObserver" in window) {
 const palette = $("#palette"), input = palette.querySelector("input"), list = palette.querySelector("ul");
 const go = id => () => document.getElementById(id).scrollIntoView();
 const actions = [
-  // Windows has an installer and no command, so there it leads to the download.
   ["copy the install command", async () => {
     const code = $("[data-panel].on code");
-    if (code) status.textContent = await copy(code);
-    else $("[data-panel].on a.button").click();
+    status.textContent = await copy(code);
   }],
   ["take the tour", go("tour")],
   ["the terminal and its robot", go("cli")],
@@ -196,7 +194,7 @@ if (installButton) {
     event.preventDefault();
     const maxScroll = Math.max(0, document.documentElement.scrollHeight - innerHeight);
     const target = document.getElementById(scrollY < maxScroll / 2 ? "hero-install" : "install");
-    // Further down, that is the block under the system's own heading. Windows has a sentence there, not a terminal.
+    // Further down, that is the block under the system's own heading.
     const box = target.matches(".code") ? target : $(`[data-system="${system}"]`).nextElementSibling;
     observer?.disconnect();
     clearTimeout(timer);

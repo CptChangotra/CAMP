@@ -16,6 +16,7 @@ For a small fix without a new version number, run `scripts/release.sh 0.2.0 2`. 
 1. Rebuild the Linux and Windows files, and wait for the workflow to finish: `gh workflow run release.yml -f tag=v0.2.0`
 2. Then add the Mac files: `gh release upload v0.2.0 dist/camp-0.2.0-build2-macos.zip dist/camp-0.2.0-build2-macos.zip.sha256`. Their name is what tells every installed copy about the new build, so they go last.
 3. Copy `packaging/homebrew/camp.rb` to the tap. Its version becomes `0.2.0,2`, which Homebrew sees as an update.
+4. Send the new `winget.zip` to winget as in step 3 below. The rebuild replaces `setup.exe`, so the checksum winget has for this version no longer matches.
 
 ## winget
 

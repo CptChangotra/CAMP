@@ -152,7 +152,6 @@ html:not(.js) .os > div { display: none; }
 .js .panels { display: grid; }
 .js .panels > * { grid-area: 1 / 1; }
 .js .panels > :not(.on) { visibility: hidden; }
-.panels .button { display: inline-block; margin-top: 6px; padding: 2px 14px; }
 .code-body { position: relative; padding: 10px 40px 12px 14px; }
 .copy { position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--dim); cursor: pointer; }
 .copy svg { width: 14px; height: 16px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.1; }
